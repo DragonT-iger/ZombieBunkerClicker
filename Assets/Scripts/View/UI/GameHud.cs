@@ -70,7 +70,7 @@ namespace ZBD.View.UI
         Text[] _slotLabels;
         Image[] _slotButtons;
         Text[] _failCountLabels;  // 슬롯별 실패 횟수 배지 (성공은 표시 안 함)
-        int[] _failCounts;        // 페이즈(낮/밤)마다 리셋
+        int[] _failCounts;        // 재시작 전까지 슬롯별 실패 누적
         int _slotCapacity; // 보유(언락된) 슬롯 수 — 상태에서 동기화
         int _failedSlot = -1;
         float _failedSlotUntil;
@@ -488,8 +488,8 @@ namespace ZBD.View.UI
             }
 
             _breachPanel.gameObject.SetActive(s.Breached);
-            // 낮/밤 전환(또는 재시작)마다 실패 누적을 새로 센다
-            if (s.Phase != _lastState.Phase || s.TotalTicks < _lastState.TotalTicks) ResetFailCounts();
+            // 재시작처럼 시뮬레이션 시간이 되감긴 경우에만 실패 누적을 새로 센다.
+            if (s.TotalTicks < _lastState.TotalTicks) ResetFailCounts();
             _lastState = s;
             ApplySlotColors(in _lastState);
         }
@@ -514,7 +514,7 @@ namespace ZBD.View.UI
             _failCountLabels[slot].text = _failCounts[slot] > 0 ? $"실패 {_failCounts[slot]}" : "";
         }
 
-        /// <summary>페이즈(낮/밤)가 바뀌면 실패 누적을 새로 센다.</summary>
+        /// <summary>재시작 시 실패 누적을 새로 센다.</summary>
         void ResetFailCounts()
         {
             if (_failCounts == null) return;
