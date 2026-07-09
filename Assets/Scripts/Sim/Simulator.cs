@@ -16,7 +16,7 @@ namespace ZBD.Sim
             s.TotalTicks++;
             s.TickInPhase++;
 
-            s = ExecuteSlotIfDue(s, routines);
+            s = ExecuteSlotIfDue(s, routines, log);
             s = BunkerAttackIfDue(s, log);
             s = GatherAmmoIfDue(s);
             s = RegenWallIfDue(s);
@@ -55,8 +55,8 @@ namespace ZBD.Sim
                 damage = damage * s.CritDamagePercent / 100;
             }
 
-            int kills = ApplyDamage(ref s, damage);
-            log.Log(new SimEvent(SimEventType.BunkerFired, s.Day, kills));
+            ApplyDamage(ref s, damage);
+            log.Log(new SimEvent(SimEventType.BunkerFired, s.Day, damage));
             return s;
         }
 
@@ -96,7 +96,7 @@ namespace ZBD.Sim
             return s;
         }
 
-        static BunkerState ExecuteSlotIfDue(BunkerState s, RoutineConfig routines)
+        static BunkerState ExecuteSlotIfDue(BunkerState s, RoutineConfig routines, ISimLogger log)
         {
             if (s.TickInPhase % s.AutoInterval != 0) return s;
 
@@ -105,7 +105,19 @@ namespace ZBD.Sim
 
             int index = s.SlotCursor % slots.Length;
             s.SlotCursor = (index + 1) % slots.Length;
-            return ExecuteCommand(s, slots[index]);
+            SimCommandType cmd = slots[index];
+
+            bool failed = FailsForScrap(in s, cmd);
+            s = ExecuteCommand(s, cmd);
+            if (failed) log.Log(new SimEvent(SimEventType.MacroFailed, s.Day, index));
+            return s;
+        }
+
+        static bool FailsForScrap(in BunkerState s, SimCommandType cmd)
+        {
+            if (!TryUpgradeOf(cmd, out UpgradeKind kind)) return false;
+            if (Upgrades.IsMaxed(in s, kind)) return false;
+            return s.Scrap < Upgrades.Cost(in s, kind);
         }
 
         /// <summary>블록 = 버튼 누르기 시도. 조건이 안 되면 조용히 실패하고 넘어간다.</summary>
@@ -116,41 +128,30 @@ namespace ZBD.Sim
                 case SimCommandType.Tap:
                     s.Scrap += s.TapGain;
                     break;
-                case SimCommandType.BuyAttack:
-                    Upgrades.TryBuy(ref s, UpgradeKind.Attack);
-                    break;
-                case SimCommandType.BuyWall:
-                    Upgrades.TryBuy(ref s, UpgradeKind.Wall);
-                    break;
-                case SimCommandType.BuyTick:
-                    Upgrades.TryBuy(ref s, UpgradeKind.Tick);
-                    break;
-                case SimCommandType.BuyAttackSpeed:
-                    Upgrades.TryBuy(ref s, UpgradeKind.AttackSpeed);
-                    break;
-                case SimCommandType.BuyCrit:
-                    Upgrades.TryBuy(ref s, UpgradeKind.Crit);
-                    break;
-                case SimCommandType.BuyCritDamage:
-                    Upgrades.TryBuy(ref s, UpgradeKind.CritDamage);
-                    break;
-                case SimCommandType.BuyAmmo:
-                    Upgrades.TryBuy(ref s, UpgradeKind.AmmoGather);
-                    break;
-                case SimCommandType.BuyScrap:
-                    Upgrades.TryBuy(ref s, UpgradeKind.ScrapGain);
-                    break;
-                case SimCommandType.BuyAmmoCap:
-                    Upgrades.TryBuy(ref s, UpgradeKind.AmmoCap);
-                    break;
-                case SimCommandType.BuyArmor:
-                    Upgrades.TryBuy(ref s, UpgradeKind.Armor);
-                    break;
-                case SimCommandType.BuyRegen:
-                    Upgrades.TryBuy(ref s, UpgradeKind.Regen);
+                default:
+                    if (TryUpgradeOf(cmd, out UpgradeKind kind)) Upgrades.TryBuy(ref s, kind);
                     break;
             }
             return s;
+        }
+
+        static bool TryUpgradeOf(SimCommandType cmd, out UpgradeKind kind)
+        {
+            switch (cmd)
+            {
+                case SimCommandType.BuyAttack: kind = UpgradeKind.Attack; return true;
+                case SimCommandType.BuyWall: kind = UpgradeKind.Wall; return true;
+                case SimCommandType.BuyTick: kind = UpgradeKind.Tick; return true;
+                case SimCommandType.BuyAttackSpeed: kind = UpgradeKind.AttackSpeed; return true;
+                case SimCommandType.BuyCrit: kind = UpgradeKind.Crit; return true;
+                case SimCommandType.BuyCritDamage: kind = UpgradeKind.CritDamage; return true;
+                case SimCommandType.BuyAmmo: kind = UpgradeKind.AmmoGather; return true;
+                case SimCommandType.BuyScrap: kind = UpgradeKind.ScrapGain; return true;
+                case SimCommandType.BuyAmmoCap: kind = UpgradeKind.AmmoCap; return true;
+                case SimCommandType.BuyArmor: kind = UpgradeKind.Armor; return true;
+                case SimCommandType.BuyRegen: kind = UpgradeKind.Regen; return true;
+                default: kind = default(UpgradeKind); return false;
+            }
         }
 
         /// <summary>체력 재생: 일정 간격마다 벽 HP 회복 (Lv0 = 없음, 최대치까지).</summary>

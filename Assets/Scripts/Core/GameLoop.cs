@@ -13,7 +13,7 @@ namespace ZBD.Core
     public sealed class GameLoop : MonoBehaviour
     {
         const float TickSeconds = 1f / SimBalance.TicksPerSecond;
-        const int MaxSpeed = 3;
+        static readonly int[] SpeedSteps = { 1, 2, 3, 5 };
 
         BunkerState _state;
         RoutineConfig _routines;
@@ -28,16 +28,19 @@ namespace ZBD.Core
         sealed class OnlineEvents : ISimLogger
         {
             public int FiredCount;
+            public int AttackDamage;
             public int WallDamage;
+            public int FailedSlot = -1;
             public void Log(in SimEvent e)
             {
                 switch (e.Type)
                 {
-                    case SimEventType.BunkerFired: FiredCount++; break;
+                    case SimEventType.BunkerFired: FiredCount++; AttackDamage += e.Value; break;
                     case SimEventType.WallDamaged: WallDamage += e.Value; break;
+                    case SimEventType.MacroFailed: FailedSlot = e.Value; break;
                 }
             }
-            public void Reset() { FiredCount = 0; WallDamage = 0; }
+            public void Reset() { FiredCount = 0; AttackDamage = 0; WallDamage = 0; FailedSlot = -1; }
         }
 
         readonly OnlineEvents _events = new OnlineEvents();
@@ -93,7 +96,8 @@ namespace ZBD.Core
                 },
                 OnToggleSpeed = () =>
                 {
-                    _speed = _speed >= MaxSpeed ? 1 : _speed + 1;
+                    int i = System.Array.IndexOf(SpeedSteps, _speed);
+                    _speed = SpeedSteps[(i + 1) % SpeedSteps.Length];
                     _hud.SetSpeedLabel(_speed);
                 },
                 OnRestart = Restart,
@@ -149,7 +153,8 @@ namespace ZBD.Core
                 if (ticked)
                 {
                     _hud.Refresh(in _state);
-                    if (_events.FiredCount > 0) _horde.ShowAttack();
+                    if (_events.FailedSlot >= 0) _hud.ShowSlotFailure(_events.FailedSlot);
+                    if (_events.FiredCount > 0) _horde.ShowAttack(_events.AttackDamage);
                     if (_events.WallDamage > 0) _bunkerView.ShowDamage(_events.WallDamage);
                 }
             }

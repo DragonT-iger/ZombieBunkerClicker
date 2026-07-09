@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using UnityEngine;
 using ZBD.Sim;
 
@@ -17,8 +16,6 @@ namespace ZBD.View
 
         const float HpBarWidth = 2.4f;
         const float HpBarY = 2.0f;
-        const float PopupSeconds = 0.9f;
-        const float PopupRiseSpeed = 0.9f;
 
         SpriteRenderer _wall;
         SpriteRenderer _window;
@@ -28,21 +25,13 @@ namespace ZBD.View
 
         SpriteRenderer _hpFill;
 
-        sealed class DamagePopup
-        {
-            public Transform Transform;
-            public TextMesh Text;
-            public float Timer;
-        }
-
-        readonly List<DamagePopup> _popups = new List<DamagePopup>();
-        readonly Stack<DamagePopup> _popupPool = new Stack<DamagePopup>();
-        Font _popupFont;
+        DamagePopups _popups;
 
         public static BunkerView Create()
         {
             var go = new GameObject("BunkerView");
             var view = go.AddComponent<BunkerView>();
+            view._popups = new DamagePopups(go.transform, new Color(1f, 0.35f, 0.3f));
             view.Build();
             return view;
         }
@@ -123,67 +112,15 @@ namespace ZBD.View
             w.a = nightBlend;
             _window.color = w;
 
-            AnimatePopups(Time.deltaTime);
+            _popups.Animate(Time.deltaTime);
         }
-
-        // ---- 받는 피해 숫자 팝업 ----
 
         /// <summary>벽이 받은 피해를 방벽 근처에 띄운다 (위로 떠오르며 페이드).</summary>
         public void ShowDamage(int amount)
         {
-            DamagePopup p = _popupPool.Count > 0 ? _popupPool.Pop() : NewPopup();
-
             float angle = Random.value * Mathf.PI * 2f;
             Vector2 pos = Center + new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * (WallRadius + 0.2f);
-            p.Transform.position = new Vector3(pos.x, pos.y, -0.7f);
-            p.Text.text = $"-{amount}";
-            p.Timer = PopupSeconds;
-            p.Transform.gameObject.SetActive(true);
-            _popups.Add(p);
-        }
-
-        void AnimatePopups(float dt)
-        {
-            for (int i = _popups.Count - 1; i >= 0; i--)
-            {
-                var p = _popups[i];
-                p.Timer -= dt;
-                p.Transform.position += Vector3.up * (PopupRiseSpeed * dt);
-
-                var c = p.Text.color;
-                c.a = Mathf.Clamp01(p.Timer / PopupSeconds);
-                p.Text.color = c;
-
-                if (p.Timer <= 0f)
-                {
-                    p.Transform.gameObject.SetActive(false);
-                    _popups.RemoveAt(i);
-                    _popupPool.Push(p);
-                }
-            }
-        }
-
-        DamagePopup NewPopup()
-        {
-            if (_popupFont == null)
-            {
-                _popupFont = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-            }
-
-            var go = new GameObject("DamagePopup");
-            go.transform.SetParent(transform, false);
-            var text = go.AddComponent<TextMesh>();
-            text.font = _popupFont;
-            text.fontSize = 48;
-            text.characterSize = 0.08f;
-            text.anchor = TextAnchor.MiddleCenter;
-            text.color = new Color(1f, 0.35f, 0.3f);
-
-            var renderer = go.GetComponent<MeshRenderer>();
-            renderer.material = _popupFont.material;
-            renderer.sortingOrder = 30;
-
-            return new DamagePopup { Transform = go.transform, Text = text };
+            _popups.Show(new Vector3(pos.x, pos.y, -0.7f), $"-{NumberFormat.Compact(amount)}");
         }
     }
 }

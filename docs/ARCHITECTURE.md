@@ -33,7 +33,10 @@ Assets/Scripts/
 - **업그레이드**: [Upgrades.cs](../Assets/Scripts/Sim/Upgrades.cs) — 비용 계산과 `TryBuy`.
   UI 버튼과 매크로 블록이 같은 함수를 호출한다 (효과 단일 출처).
 - **이벤트**: [SimEvent.cs](../Assets/Scripts/Sim/SimEvent.cs) — `ISimLogger`로 틱 내 사건을 통지.
-  소비자: 오프라인 리포트(AwayReport), 온라인 연출(발사 이벤트 → 빔).
+  소비자: 오프라인 리포트(AwayReport), 온라인 연출(`BunkerFired` Value=가한 데미지 → 빔 + 데미지 숫자),
+  매크로 실패 표시(`MacroFailed` → 슬롯 빨간색).
+- **숫자 표기**: [NumberFormat.cs](../Assets/Scripts/Sim/NumberFormat.cs) — idle 게임식 알파벳 축약
+  (1000 = 1a, 10^6 = 1b, …, z 다음 aa). 유효숫자 3자리, 반올림 없이 잘라 표시. 뷰 전반이 공유한다.
 
 ### 결정론 규칙 (오프라인 시뮬의 전제)
 
@@ -55,17 +58,19 @@ Assets/Scripts/
 - **진입점**: [GameLoop.cs](../Assets/Scripts/Core/GameLoop.cs) —
   `[RuntimeInitializeOnLoadMethod]`로 자동 생성되므로 **씬 편집이 필요 없다**.
   역할: 저장 로드 + 오프라인 catch-up → 틱 길이(0.1초) 누적마다 `Tick` → HUD/뷰 갱신.
-  배속(x1~x3)은 여기서 deltaTime을 곱해 틱을 가속하는 프레젠테이션 기능.
+  배속(x1/x2/x3/x5 순환)은 여기서 deltaTime을 곱해 틱을 가속하는 프레젠테이션 기능.
 - **낮밤**: [DayNightController.cs](../Assets/Scripts/Core/DayNightController.cs) —
   `Simulator.DayNightBlend`(0=낮, 1=밤)를 전역 쉐이더 프로퍼티 `_GlobalDayNight`로 송출.
   배경은 [DayNightSky.shader](../Assets/Shaders/DayNightSky.shader) (URP, 지면 그라데이션 블렌딩).
   스프라이트들은 `Ambient` 색을 곱해 함께 어두워진다.
 - **뷰 (로직 없음, 상태를 읽어 표현만)**:
   - [BunkerView.cs](../Assets/Scripts/View/BunkerView.cs) — 중앙 벙커, 방벽 링(HP에 따라 붉어지고 투명해짐),
-    벙커 위 벽 HP 바(월드), 받는 피해 숫자 팝업(`ShowDamage`, TextMesh 풀링), 밤 불빛
+    벙커 위 벽 HP 바(월드), 받는 피해 숫자 팝업(`ShowDamage`), 밤 불빛
   - [ZombieHorde.cs](../Assets/Scripts/View/ZombieHorde.cs) — `state.Zombies` 수에 맞춰 풀링 스폰/제거.
     사방 랜덤 각도에서 중앙으로 접근, 방벽 도달 시 정지(피해 연출은 팝업이 담당),
-    사망 페이드, 자동 공격 빔(`ShowAttack`)
+    사망 페이드, 자동 공격 빔 + 가한 데미지 팝업(`ShowAttack(damage)`)
+  - [DamagePopups.cs](../Assets/Scripts/View/DamagePopups.cs) — 월드 숫자 팝업 풀(TextMesh, 떠오르며 페이드).
+    벽 피해(빨강)와 공격 데미지(노랑)가 색만 달리해 공유. 숫자는 NumberFormat 축약 표기.
   - [SpriteFactory.cs](../Assets/Scripts/View/SpriteFactory.cs) — 코드 생성 픽셀 스프라이트.
     실제 아트 도입 시 이 팩토리 호출부만 교체하면 된다.
 - **UI (`View/UI/`, 전부 런타임 조립 UGUI — 씬/프리팹 없음)**:
@@ -74,16 +79,15 @@ Assets/Scripts/
   - [GameHud.cs](../Assets/Scripts/View/UI/GameHud.cs) — 전체 HUD 조립·갱신. GameLoop과는
     `HudCallbacks`(델리게이트 묶음)로만 통신한다.
     최하층에 투명 풀스크린 탭 캐처가 깔려 있어 다른 UI가 없는 곳을 탭하면 수동 수집이 된다.
-    하단 패널은 탭에 따라 높이가 달라진다 — 프로그래밍 탭은 패널을 키워
-    업그레이드 그리드(세로 스크롤, 두 탭이 하나를 공유 — 전환 시 재부모화)와 매크로 슬롯을 함께 담는다.
-    별도 블록 팔레트는 없다 — 업그레이드 버튼에 `BlockDragSource`가 붙어 버튼 자체가
-    드래그 소스다 (탭=실행, 드래그=블록 배치). 슬롯을 탭하면 기본 블록(수동수집)으로 되돌아간다.
-    슬롯 UI는 `RebuildSlots`가 사용/보유 수에 맞춰 동적 조립한다 — 셀 3단계
-    (사용 중 / 미사용 / 잠금 미리보기 한 줄), 사용 수는 −/+ 버튼(`OnResizeSlots`)으로
-    1 ~ `BunkerState.SlotCapacity`(보유량, 상한 없음) 사이에서 조절.
+    하단 패널은 탭에 따라 높이가 달라진다 — 업그레이드 탭은 상세 스크롤 그리드,
+    프로그래밍 탭은 더 낮은 패널에 활성 매크로 슬롯 스크롤만 크게 담는다.
+    슬롯을 탭하면 `BlockPicker` 팝업이 열리고, 선택한 블록을 해당 슬롯에 배치한다.
+    슬롯 UI는 `RebuildSlots`가 활성 슬롯만 3열 스크롤로 동적 조립한다.
+    사용 수는 −/+ 버튼(`OnResizeSlots`)으로 1 ~ `BunkerState.SlotCapacity`(현재 기본 12칸) 사이에서 조절.
+    방금 실행된 슬롯을 하이라이트(하늘색)하고, 그 실행이 고철 부족으로 실패했으면
+    같은 자리에 하늘색 대신 빨간색을 보여준다 (다음 실행으로 하이라이트가 넘어갈 때까지 유지).
+    슬롯 하단에 실패 누적 횟수 배지를 표시한다 (성공은 표시 없음, 낮/밤 전환마다 리셋).
     보유량이 바뀌면(언락) `Refresh`가 감지해 자동 재조립한다
-  - [BlockDragDrop.cs](../Assets/Scripts/View/UI/BlockDragDrop.cs) — 매크로 블록 드래그&드롭
-    (`BlockDragSource` 고스트 드래그 — `GhostLabel`로 고스트 표기 지정, `BlockDropSlot` 드롭 수신)
 
 ## 5. 저장
 

@@ -21,8 +21,8 @@ namespace ZBD.Sim
         /// <summary>좀비가 벽을 공격하는 간격 (틱, 밤에만. 5초).</summary>
         public const int ZombieAttackInterval = 50;
 
-        /// <summary>시작 시 보유(언락된) 매크로 슬롯 수. 이후 언락으로 증가, 상한 없음.</summary>
-        public const int BaseSlotCapacity = 4;
+        /// <summary>시작 시 보유(언락된) 매크로 슬롯 수.</summary>
+        public const int BaseSlotCapacity = 12;
 
         public const int MaxWallHp = 100;
 

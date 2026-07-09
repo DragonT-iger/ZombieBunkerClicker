@@ -21,18 +21,21 @@ namespace ZBD.View.UI
     /// 게임 HUD (UGUI, 런타임 조립).
     /// 레이아웃: 최하층 투명 탭 캐처(수동 수집) / 좌상단 자원 / 우상단 날짜·배속
     ///          / 중단 상태 스트립(벽 HP) / 하단 탭 패널 — [업그레이드] [프로그래밍].
-    /// 업그레이드 그리드는 세로 스크롤(휠 지원)이며 두 탭이 하나를 공유한다.
+    /// 업그레이드 탭은 상세 그리드, 프로그래밍 탭은 큰 슬롯 리스트와 블록 선택 팝업을 보여준다.
     /// </summary>
     public sealed class GameHud : MonoBehaviour
     {
         const float UpgradePanelHeight = 0.40f; // 업그레이드 탭일 때 하단 패널 높이
-        const float ProgramPanelHeight = 0.62f; // 프로그래밍 탭: 업그레이드 UI + 프로그래밍 영역
+        const float ProgramPanelHeight = 0.46f; // 프로그래밍 탭: 슬롯 중심
         const float StatusStripHeight = 0.055f;
         const float TabBarHeight = 0.048f;      // 화면 기준 고정 — 패널이 커져도 탭 바는 그대로
-        const int SlotsPerRow = 4;              // 슬롯이 늘어나면 이 개수 단위로 줄바꿈
+        const int SlotColumns = 3;              // 매크로 슬롯은 3열 스크롤 (블록이 짧아 한눈에 많이 보이게)
 
         // 업그레이드 그리드 (스크롤 content 내부, 픽셀 단위 — 기준 해상도 1080x1920)
         const float UpgradeRowHeight = 230f;
+        const float SlotRowHeight = 170f;
+        const float BlockPickerRowHeight = 170f;
+        const float SlotFailureSeconds = 0.45f;
         const float UpgradeCellPad = 10f;
 
         HudCallbacks _callbacks;
@@ -58,20 +61,43 @@ namespace ZBD.View.UI
         Image _upgradeTabButton;
         Image _programTabButton;
 
-        // 업그레이드 그리드(스크롤 뷰) — 하나를 두 탭이 공유, 탭 전환 시 부모만 바뀐다
+        // 업그레이드 탭 상세 그리드
         RectTransform _upgradeGrid;
-        RectTransform _programUpgradeHost;
 
         // 프로그래밍 탭 (슬롯 UI는 사용/보유 슬롯 수에 맞춰 동적 조립)
         RectTransform _slotArea;
         Text _slotCountText;
         Text[] _slotLabels;
         Image[] _slotButtons;
+        Text[] _failCountLabels;  // 슬롯별 실패 횟수 배지 (성공은 표시 안 함)
+        int[] _failCounts;        // 페이즈(낮/밤)마다 리셋
         int _slotCapacity; // 보유(언락된) 슬롯 수 — 상태에서 동기화
+        int _failedSlot = -1;
+        float _failedSlotUntil;
+        BunkerState _lastState;
 
         RectTransform _awayPanel;
         Text _awayText;
         RectTransform _breachPanel;
+        RectTransform _blockPickerPanel;
+        Text _blockPickerTitle;
+        int _blockPickerSlot = -1;
+
+        static readonly SimCommandType[] BlockPickerCommands =
+        {
+            SimCommandType.Tap,
+            SimCommandType.BuyAttack,
+            SimCommandType.BuyAttackSpeed,
+            SimCommandType.BuyCrit,
+            SimCommandType.BuyCritDamage,
+            SimCommandType.BuyWall,
+            SimCommandType.BuyArmor,
+            SimCommandType.BuyRegen,
+            SimCommandType.BuyTick,
+            SimCommandType.BuyScrap,
+            SimCommandType.BuyAmmo,
+            SimCommandType.BuyAmmoCap,
+        };
 
         public static GameHud Create(HudCallbacks callbacks, RoutineConfig routines)
         {
@@ -182,7 +208,6 @@ namespace ZBD.View.UI
 
         void SelectTab(bool program)
         {
-            // 프로그래밍 탭은 패널을 키워 업그레이드 UI + 프로그래밍 영역을 함께 담는다
             float panelH = program ? ProgramPanelHeight : UpgradePanelHeight;
             _bottomPanel.anchorMax = new Vector2(1f, panelH);
             _statusStrip.anchorMin = new Vector2(0f, panelH);
@@ -193,9 +218,6 @@ namespace ZBD.View.UI
             _tabBar.anchorMin = new Vector2(0f, contentTop);
             _upgradeTab.anchorMax = new Vector2(1f, contentTop);
             _programTab.anchorMax = new Vector2(1f, contentTop);
-
-            // 업그레이드 그리드는 하나를 두 탭이 공유 — 선택된 탭 쪽으로 옮겨 단다
-            _upgradeGrid.SetParent(program ? (Transform)_programUpgradeHost : _upgradeTab, false);
 
             _upgradeTab.gameObject.SetActive(!program);
             _programTab.gameObject.SetActive(program);
@@ -208,15 +230,20 @@ namespace ZBD.View.UI
             new Vector2(0f, -(row + 1) * UpgradeRowHeight + UpgradeCellPad);
         static Vector2 CellOffsetMax(int row) =>
             new Vector2(0f, -row * UpgradeRowHeight - UpgradeCellPad);
-        static Vector2 CellAnchorX(int col) =>
-            new Vector2(0.04f + col * 0.48f, 0.48f + col * 0.48f);
+        /// <summary>그리드 셀의 가로 앵커 (min.x, max.x). 좌우 여백 0.04, 셀 간격 0.04.</summary>
+        static Vector2 CellAnchorX(int col, int columns = 2)
+        {
+            float width = (0.92f - (columns - 1) * 0.04f) / columns;
+            float x = 0.04f + col * (width + 0.04f);
+            return new Vector2(x, x + width);
+        }
 
         void BuildUpgradeTab(Transform panel)
         {
             _upgradeTab = UiFactory.Panel(panel, "UpgradeTab",
                 new Vector2(0f, 0f), new Vector2(1f, 0.88f), Color.clear);
 
-            // 업그레이드 그리드 — 세로 스크롤(휠), 프로그래밍 탭에서도 그대로 재사용된다
+            // 업그레이드 그리드 — 세로 스크롤(휠), 상세 정보 표시
             _upgradeGrid = UiFactory.Panel(_upgradeTab, "UpgradeGrid",
                 Vector2.zero, Vector2.one, Color.clear);
 
@@ -246,34 +273,6 @@ namespace ZBD.View.UI
                 new Vector2(ax.x, 1f), new Vector2(ax.y, 1f), out Text label,
                 CellOffsetMin(row), CellOffsetMax(row));
             _upgradeLabels[kind] = label;
-            MakeDraggable(button.gameObject, BlockOf(kind));
-        }
-
-        /// <summary>버튼을 매크로 슬롯으로 끌어올 수 있게 한다 — 버튼 자체가 블록이다.</summary>
-        void MakeDraggable(GameObject go, SimCommandType block)
-        {
-            var drag = go.AddComponent<BlockDragSource>();
-            drag.Block = block;
-            drag.GhostLabel = CommandName(block);
-        }
-
-        static SimCommandType BlockOf(UpgradeKind kind)
-        {
-            switch (kind)
-            {
-                case UpgradeKind.Attack: return SimCommandType.BuyAttack;
-                case UpgradeKind.Wall: return SimCommandType.BuyWall;
-                case UpgradeKind.Tick: return SimCommandType.BuyTick;
-                case UpgradeKind.AttackSpeed: return SimCommandType.BuyAttackSpeed;
-                case UpgradeKind.Crit: return SimCommandType.BuyCrit;
-                case UpgradeKind.CritDamage: return SimCommandType.BuyCritDamage;
-                case UpgradeKind.AmmoGather: return SimCommandType.BuyAmmo;
-                case UpgradeKind.ScrapGain: return SimCommandType.BuyScrap;
-                case UpgradeKind.AmmoCap: return SimCommandType.BuyAmmoCap;
-                case UpgradeKind.Armor: return SimCommandType.BuyArmor;
-                case UpgradeKind.Regen: return SimCommandType.BuyRegen;
-                default: throw new ArgumentOutOfRangeException(nameof(kind));
-            }
         }
 
         void BuildProgramTab(Transform panel)
@@ -281,16 +280,11 @@ namespace ZBD.View.UI
             _programTab = UiFactory.Panel(panel, "ProgramTab",
                 new Vector2(0f, 0f), new Vector2(1f, 0.88f), Color.clear);
 
-            // 상단: 업그레이드 그리드가 들어올 자리 (SelectTab이 옮겨 단다)
-            // 별도 팔레트 없음 — 그리드의 버튼들이 곧 드래그 소스다
-            _programUpgradeHost = UiFactory.Panel(_programTab, "UpgradeHost",
-                new Vector2(0f, 0.42f), new Vector2(1f, 1f), Color.clear);
-
-            // 컨트롤 바: 좌측 짧은 힌트 / 우측 [-] n/보유 [+] (보유량 밖은 잠금 — 추후 언락)
+            // 컨트롤 바: 좌측 짧은 힌트 / 우측 [-] n/보유 [+]
             var controlBar = UiFactory.Panel(_programTab, "SlotControlBar",
-                new Vector2(0f, 0.335f), new Vector2(1f, 0.415f), UiFactory.PanelDark);
+                new Vector2(0f, 0.84f), new Vector2(1f, 0.96f), UiFactory.PanelDark);
             UiFactory.Label(controlBar, "Hint",
-                "버튼을 끌어 배치 (슬롯 탭 = 수동수집)", 24,
+                "슬롯 탭 = 블록 선택", 28,
                 TextAnchor.MiddleLeft, UiFactory.TextDim,
                 new Vector2(0.04f, 0f), new Vector2(0.62f, 1f));
             UiFactory.TextButton(controlBar, "SlotMinus", "-", 36, UiFactory.PanelMid,
@@ -303,17 +297,16 @@ namespace ZBD.View.UI
                 () => _callbacks.OnResizeSlots(+1),
                 new Vector2(0.87f, 0.1f), new Vector2(0.96f, 0.9f), out _);
 
-            // 매크로 슬롯 영역 — 사용/보유 수에 맞춰 동적으로 조립한다
-            _slotArea = UiFactory.Panel(_programTab, "SlotArea",
-                new Vector2(0.04f, 0.02f), new Vector2(0.96f, 0.33f), Color.clear);
+            // 매크로 슬롯 영역 — 활성 슬롯만 표시하는 3열 스크롤 (SlotColumns)
+            _slotArea = UiFactory.ScrollView(_programTab, "SlotArea",
+                new Vector2(0.04f, 0.04f), new Vector2(0.96f, 0.80f), SlotRowHeight);
             _slotCapacity = _routines.Slots.Length;
             RebuildSlots();
         }
 
         /// <summary>
-        /// 슬롯 UI를 사용/보유 수에 맞춰 조립한다 (SlotsPerRow 단위 줄바꿈).
-        /// 셀 3단계: 사용 중(블록) / 미사용(+로 확장 가능) / 잠금(보유량 밖 — 추후 언락, 한 줄 미리보기).
-        /// 사용 수·보유량이 바뀌면 다시 호출하면 된다.
+        /// 슬롯 UI를 활성 슬롯 수에 맞춰 조립한다.
+        /// 사용 중인 슬롯만 3열(SlotColumns) 스크롤로 표시한다.
         /// </summary>
         public void RebuildSlots()
         {
@@ -324,58 +317,40 @@ namespace ZBD.View.UI
 
             int active = _routines.Slots.Length;
             int capacity = Mathf.Max(_slotCapacity, active);
-            int display = (capacity / SlotsPerRow + 1) * SlotsPerRow; // 잠금 미리보기 한 줄 포함
             _slotCountText.text = $"{active}/{capacity}";
             _slotLabels = new Text[active];
             _slotButtons = new Image[active];
+            _failCountLabels = new Text[active];
+            _failCounts = new int[active];
+            if (_failedSlot >= active) _failedSlot = -1;
 
-            int rows = display / SlotsPerRow;
-            float rowH = 1f / rows;
-            float slotW = 1f / SlotsPerRow;
-            for (int i = 0; i < display; i++)
+            int rows = Mathf.Max(1, Mathf.CeilToInt(active / (float)SlotColumns));
+            _slotArea.sizeDelta = new Vector2(0f, rows * SlotRowHeight);
+
+            for (int i = 0; i < active; i++)
             {
-                int col = i % SlotsPerRow;
-                float top = 1f - i / SlotsPerRow * rowH;
-                var min = new Vector2(col * slotW + 0.008f, top - rowH + 0.03f);
-                var max = new Vector2((col + 1) * slotW - 0.008f, top - 0.03f);
-
-                if (i < active)
-                {
-                    BuildActiveSlot(i, min, max);
-                    if (i < active - 1 && col < SlotsPerRow - 1)
-                    {
-                        UiFactory.Label(_slotArea, $"Arrow_{i}", ">", 28,
-                            TextAnchor.MiddleCenter, UiFactory.TextDim,
-                            new Vector2(max.x - 0.01f, top - rowH),
-                            new Vector2(max.x + 0.026f, top));
-                    }
-                }
-                else
-                {
-                    bool locked = i >= capacity;
-                    var cell = UiFactory.Panel(_slotArea, locked ? $"Locked_{i}" : $"Idle_{i}",
-                        min, max, new Color(0f, 0f, 0f, locked ? 0.55f : 0.25f));
-                    UiFactory.Label(cell, "Label", locked ? "잠금" : "미사용", 26,
-                        TextAnchor.MiddleCenter, UiFactory.TextDim, Vector2.zero, Vector2.one);
-                }
+                int col = i % SlotColumns;
+                int row = i / SlotColumns;
+                var ax = CellAnchorX(col, SlotColumns);
+                var min = new Vector2(0f, -(row + 1) * SlotRowHeight + UpgradeCellPad);
+                var max = new Vector2(0f, -row * SlotRowHeight - UpgradeCellPad);
+                BuildActiveSlot(i, new Vector2(ax.x, 1f), new Vector2(ax.y, 1f), min, max);
             }
         }
 
-        void BuildActiveSlot(int index, Vector2 min, Vector2 max)
+        void BuildActiveSlot(int index, Vector2 anchorMin, Vector2 anchorMax,
+            Vector2 offsetMin, Vector2 offsetMax)
         {
             var button = UiFactory.TextButton(_slotArea, $"Slot_{index}",
-                CommandName(_routines.Slots[index]), 30, UiFactory.PanelDark,
-                () => { _callbacks.OnSetSlot(index, SimCommandType.Tap); RefreshSlots(); },
-                min, max, out _slotLabels[index]);
+                CommandName(_routines.Slots[index]), 34, UiFactory.PanelDark,
+                () => OpenBlockPicker(index),
+                anchorMin, anchorMax, out _slotLabels[index], offsetMin, offsetMax);
             _slotButtons[index] = button.GetComponent<Image>();
 
-            var drop = button.gameObject.AddComponent<BlockDropSlot>();
-            drop.Index = index;
-            drop.OnDropBlock = (slot, block) =>
-            {
-                _callbacks.OnSetSlot(slot, block);
-                RefreshSlots();
-            };
+            // 실패 횟수 배지 (하단) — 실패가 있을 때만 보인다
+            _failCountLabels[index] = UiFactory.Label(button.transform, "FailCount", "", 22,
+                TextAnchor.LowerCenter, UiFactory.Danger,
+                new Vector2(0f, 0.02f), new Vector2(1f, 0.3f));
         }
 
         // ---- 오버레이: 부재중 리포트 / 함락 ----
@@ -404,6 +379,61 @@ namespace ZBD.View.UI
                 UiFactory.Danger, () => _callbacks.OnRestart(),
                 new Vector2(0.15f, 0.1f), new Vector2(0.85f, 0.42f), out _);
             _breachPanel.gameObject.SetActive(false);
+
+            BuildBlockPicker(root);
+        }
+
+        void BuildBlockPicker(Transform root)
+        {
+            _blockPickerPanel = UiFactory.Panel(root, "BlockPicker",
+                new Vector2(0.06f, 0.18f), new Vector2(0.94f, 0.82f), UiFactory.PanelDark);
+            _blockPickerTitle = UiFactory.Label(_blockPickerPanel, "Title", "", 40,
+                TextAnchor.MiddleLeft, UiFactory.Accent,
+                new Vector2(0.05f, 0.88f), new Vector2(0.72f, 0.98f));
+            UiFactory.TextButton(_blockPickerPanel, "Close", "닫기", 34, UiFactory.PanelMid,
+                CloseBlockPicker, new Vector2(0.76f, 0.89f), new Vector2(0.95f, 0.98f), out _);
+
+            int rows = Mathf.CeilToInt(BlockPickerCommands.Length / 2f);
+            var content = UiFactory.ScrollView(_blockPickerPanel, "Blocks",
+                new Vector2(0.04f, 0.06f), new Vector2(0.96f, 0.86f),
+                rows * BlockPickerRowHeight);
+
+            for (int i = 0; i < BlockPickerCommands.Length; i++)
+            {
+                SimCommandType cmd = BlockPickerCommands[i];
+                int col = i % 2;
+                int row = i / 2;
+                var ax = CellAnchorX(col);
+                var min = new Vector2(0f, -(row + 1) * BlockPickerRowHeight + UpgradeCellPad);
+                var max = new Vector2(0f, -row * BlockPickerRowHeight - UpgradeCellPad);
+                UiFactory.TextButton(content, $"Block_{cmd}", CommandName(cmd), 40,
+                    UiFactory.PanelDark, () => PickBlock(cmd),
+                    new Vector2(ax.x, 1f), new Vector2(ax.y, 1f), out _, min, max);
+            }
+
+            _blockPickerPanel.gameObject.SetActive(false);
+        }
+
+        void OpenBlockPicker(int slot)
+        {
+            _blockPickerSlot = slot;
+            _blockPickerTitle.text = $"슬롯 {slot + 1} 블록 선택";
+            _blockPickerPanel.gameObject.SetActive(true);
+        }
+
+        void CloseBlockPicker()
+        {
+            _blockPickerSlot = -1;
+            _blockPickerPanel.gameObject.SetActive(false);
+        }
+
+        void PickBlock(SimCommandType cmd)
+        {
+            if (_blockPickerSlot < 0 || _blockPickerSlot >= _routines.Slots.Length) return;
+
+            _callbacks.OnSetSlot(_blockPickerSlot, cmd);
+            RefreshSlots();
+            CloseBlockPicker();
         }
 
         // ---- 갱신 ----
@@ -457,14 +487,67 @@ namespace ZBD.View.UI
                 RebuildSlots();
             }
 
-            // 다음에 실행될 블록 하이라이트
-            for (int i = 0; i < _slotButtons.Length; i++)
-            {
-                bool isNext = i == s.SlotCursor % _slotButtons.Length;
-                _slotButtons[i].color = isNext ? UiFactory.AccentDim : UiFactory.PanelDark;
-            }
-
             _breachPanel.gameObject.SetActive(s.Breached);
+            // 낮/밤 전환(또는 재시작)마다 실패 누적을 새로 센다
+            if (s.Phase != _lastState.Phase || s.TotalTicks < _lastState.TotalTicks) ResetFailCounts();
+            _lastState = s;
+            ApplySlotColors(in _lastState);
+        }
+
+        public void ShowSlotFailure(int slot)
+        {
+            if (slot < 0 || slot >= _slotButtons.Length) return;
+
+            // 실패 표시는 하이라이트가 그 슬롯에 머무는 동안(다음 실행까지) 유지
+            float interval = Mathf.Max(SlotFailureSeconds,
+                _lastState.AutoInterval / (float)SimBalance.TicksPerSecond);
+            _failedSlot = slot;
+            _failedSlotUntil = Time.time + interval;
+
+            _failCounts[slot]++;
+            RefreshFailCount(slot);
+            ApplySlotColors(in _lastState);
+        }
+
+        void RefreshFailCount(int slot)
+        {
+            _failCountLabels[slot].text = _failCounts[slot] > 0 ? $"실패 {_failCounts[slot]}" : "";
+        }
+
+        /// <summary>페이즈(낮/밤)가 바뀌면 실패 누적을 새로 센다.</summary>
+        void ResetFailCounts()
+        {
+            if (_failCounts == null) return;
+            for (int i = 0; i < _failCounts.Length; i++)
+            {
+                _failCounts[i] = 0;
+                RefreshFailCount(i);
+            }
+        }
+
+        void ApplySlotColors(in BunkerState s)
+        {
+            if (_slotButtons == null || _slotButtons.Length == 0) return;
+            if (_failedSlot >= 0 && Time.time > _failedSlotUntil) _failedSlot = -1;
+
+            int len = _slotButtons.Length;
+            // 하이라이트 = "방금 실행된" 슬롯 (커서는 실행 직후 다음 칸을 가리키므로 한 칸 뒤).
+            // 페이즈 시작 직후 아직 아무것도 실행되지 않았으면 켜지 않는다.
+            int current = s.TickInPhase >= s.AutoInterval
+                ? (s.SlotCursor - 1 + len) % len
+                : -1;
+            if (_failedSlot >= 0 && _failedSlot != current) _failedSlot = -1;
+
+            for (int i = 0; i < len; i++)
+            {
+                if (i != current)
+                {
+                    _slotButtons[i].color = UiFactory.PanelDark;
+                    continue;
+                }
+
+                _slotButtons[i].color = i == _failedSlot ? UiFactory.Danger : UiFactory.AccentDim;
+            }
         }
 
         /// <summary>틱 수를 초 표시 문자열로 (예: 20틱 → "2", 2틱 → "0.2").</summary>

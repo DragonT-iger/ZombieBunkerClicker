@@ -54,6 +54,7 @@ namespace ZBD.Core
                 EnsureSlots(data);
                 if (data.Slots == null || data.Slots.Length == 0) return null;
                 Migrate(data);
+                Normalize(data);
                 return data;
             }
             catch (Exception e)
@@ -83,6 +84,13 @@ namespace ZBD.Core
             if (data.Version < 2) MigrateV1ToV2(data);
             if (data.Version < 3) MigrateV2ToV3(data);
             if (data.Version < 4) MigrateV3ToV4(data);
+        }
+
+        /// <summary>현재 밸런스 기준 기본값을 보정한다. 기존 V4 세이브도 새 기본 슬롯 수를 받는다.</summary>
+        static void Normalize(SaveData data)
+        {
+            data.State.SlotCapacity =
+                Math.Max(Math.Max(SimBalance.BaseSlotCapacity, data.State.SlotCapacity), data.Slots.Length);
         }
 
         /// <summary>

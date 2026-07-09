@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using ZBD.Sim;
 
 namespace ZBD.View
 {
@@ -36,6 +37,8 @@ namespace ZBD.View
         float _beamTimer;
         const float BeamSeconds = 0.18f;
 
+        DamagePopups _damagePopups; // 공격 데미지 숫자 (a/b/c 축약 표기)
+
         public static ZombieHorde Create()
         {
             var go = new GameObject("ZombieHorde");
@@ -53,11 +56,16 @@ namespace ZBD.View
             horde._beam.sortingOrder = 25;
             beamGo.SetActive(false);
 
+            horde._damagePopups = new DamagePopups(go.transform, new Color(1f, 0.9f, 0.45f));
+
             return horde;
         }
 
-        /// <summary>자동 공격 연출: 벙커에서 방벽 근처 좀비에게 빔을 쏜다. 틱 이벤트로 호출.</summary>
-        public void ShowAttack()
+        /// <summary>
+        /// 자동 공격 연출: 벙커에서 방벽 근처 좀비에게 빔을 쏘고,
+        /// 가한 데미지를 대상 위에 축약 표기(10a, 10b…)로 띄운다. 틱 이벤트로 호출.
+        /// </summary>
+        public void ShowAttack(int damage)
         {
             if (_active.Count == 0) return;
 
@@ -85,6 +93,12 @@ namespace ZBD.View
             _beam.color = color;
             _beam.gameObject.SetActive(true);
             _beamTimer = BeamSeconds;
+
+            if (damage > 0)
+            {
+                _damagePopups.Show(new Vector3(to.x, to.y + 0.4f, -0.7f),
+                    NumberFormat.Compact(damage));
+            }
         }
 
         /// <summary>시뮬 좀비 수와 화면 개체 수를 맞춘다. 틱 후 호출.</summary>
@@ -124,6 +138,8 @@ namespace ZBD.View
                 z.Transform.position = new Vector3(pos.x, pos.y, -0.5f);
                 z.Renderer.color = z.BaseColor * ambient;
             }
+
+            _damagePopups.Animate(dt);
 
             if (_beamTimer > 0f)
             {

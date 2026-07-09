@@ -9,7 +9,8 @@ namespace ZBD.Sim
         WallBreached,
         OfflineBreachPenalty,
         DawnSurvived,
-        BunkerFired, // Value = 처치 수
+        BunkerFired, // Value = 가한 데미지 (치명타 반영)
+        MacroFailed, // Value = 실패한 슬롯 인덱스
     }
 
     public readonly struct SimEvent

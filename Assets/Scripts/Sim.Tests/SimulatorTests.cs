@@ -16,6 +16,19 @@ namespace ZBD.Sim.Tests
         static RoutineConfig TapOnlyRoutine() =>
             new RoutineConfig { Slots = new[] { SimCommandType.Tap } };
 
+        sealed class RecordingLogger : ISimLogger
+        {
+            public int MacroFailedCount;
+            public int LastMacroFailedSlot = -1;
+
+            public void Log(in SimEvent e)
+            {
+                if (e.Type != SimEventType.MacroFailed) return;
+                MacroFailedCount++;
+                LastMacroFailedSlot = e.Value;
+            }
+        }
+
         [Test]
         public void SameSeed_SameRoutine_IsDeterministic()
         {
@@ -60,8 +73,9 @@ namespace ZBD.Sim.Tests
         }
 
         [Test]
-        public void NewGame_HasBaseSlotCapacity()
+        public void NewGame_AllowsTwelveMacroSlots()
         {
+            Assert.AreEqual(12, BunkerState.NewGame(1).SlotCapacity);
             Assert.AreEqual(SimBalance.BaseSlotCapacity, BunkerState.NewGame(1).SlotCapacity);
         }
 
@@ -421,10 +435,16 @@ namespace ZBD.Sim.Tests
             var r = new RoutineConfig { Slots = new[] { SimCommandType.BuyAttack } };
             var s = BunkerState.NewGame(1);
             s.Scrap = 0;
+            var log = new RecordingLogger();
 
-            s = RunTicks(s, r, s.AutoInterval * 3);
+            for (int i = 0; i < s.AutoInterval * 3; i++)
+            {
+                s = Simulator.Tick(s, r, SimMode.Online, log);
+            }
 
             Assert.AreEqual(0, s.AttackLevel, "고철이 없으면 실행이 안 되고 넘어가야 함");
+            Assert.AreEqual(3, log.MacroFailedCount, "고철 부족 실패는 슬롯 실패 이벤트를 남겨야 함");
+            Assert.AreEqual(0, log.LastMacroFailedSlot);
             Assert.IsFalse(s.Breached);
         }
 
