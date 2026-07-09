@@ -3,7 +3,7 @@ using System;
 namespace ZBD.Sim
 {
     /// <summary>
-    /// 시뮬레이션 코어. 온라인(1초 1틱)과 오프라인(catch-up 루프)이 같은 Tick을 사용한다.
+    /// 시뮬레이션 코어. 온라인(0.1초 1틱)과 오프라인(catch-up 루프)이 같은 Tick을 사용한다.
     /// 결정론 규칙: 시각/프레임 의존 금지, 난수는 state.RngState만 사용, 힙 할당 금지.
     /// </summary>
     public static class Simulator
@@ -26,10 +26,10 @@ namespace ZBD.Sim
             return s;
         }
 
-        /// <summary>오프라인 catch-up. 경과 초를 상한으로 잘라 틱을 재생한다.</summary>
+        /// <summary>오프라인 catch-up. 경과 초를 상한으로 잘라 틱으로 환산해 재생한다.</summary>
         public static BunkerState Run(BunkerState s, RoutineConfig routines, long elapsedSeconds, ISimLogger log)
         {
-            long ticks = Math.Min(elapsedSeconds, SimBalance.OfflineCapSeconds);
+            long ticks = Math.Min(elapsedSeconds, SimBalance.OfflineCapSeconds) * SimBalance.TicksPerSecond;
             for (long i = 0; i < ticks; i++)
             {
                 s = Tick(s, routines, SimMode.Offline, log);
@@ -226,7 +226,7 @@ namespace ZBD.Sim
         /// <summary>낮밤 쉐이더 블렌드(0=낮, 1=밤). 경계 부근에서 부드럽게 전환.</summary>
         public static float DayNightBlend(in BunkerState s)
         {
-            const float transition = 10f; // 전환에 쓰는 틱 수
+            const float transition = 100f; // 전환에 쓰는 틱 수 (10초)
 
             if (s.Phase == Phase.Day)
             {

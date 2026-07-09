@@ -28,5 +28,6 @@ Unity 6 (6000.3.14f1) / URP 2D / 모바일 세로(1080×1920 기준) idle 클리
 
 ## 커밋
 
-- Conventional Commits (`feat:`, `fix:`, `refactor:`, ...) 형식, 한국어 본문.
+- 커밋 제목과 본문은 한국어로 작성한다.
+- `feat:`, `fix:`, `refactor:` 같은 Conventional Commits prefix를 붙이지 않는다.
 - co-author 트레일러를 절대 넣지 않는다.

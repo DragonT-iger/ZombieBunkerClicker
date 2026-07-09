@@ -63,11 +63,13 @@ namespace ZBD.Sim
 
         /// <summary>매크로 자동 실행 간격 (틱). 하한 있음 — 실제 시간보다 빨라지지 않는다.</summary>
         public int AutoInterval =>
-            Math.Max(SimBalance.MinAutoInterval, SimBalance.CommandInterval - TickLevel);
+            Math.Max(SimBalance.MinAutoInterval,
+                SimBalance.CommandInterval - TickLevel * SimBalance.AutoTicksPerLevel);
 
         /// <summary>자동 공격 간격 (틱). 공격 속도 업그레이드로 단축, 하한 있음.</summary>
         public int AttackInterval =>
-            Math.Max(SimBalance.MinAttackInterval, SimBalance.BaseAttackInterval - AttackSpeedLevel);
+            Math.Max(SimBalance.MinAttackInterval,
+                SimBalance.BaseAttackInterval - AttackSpeedLevel * SimBalance.AttackSpeedTicksPerLevel);
 
         /// <summary>치명타 확률 (%). 상한 있음.</summary>
         public int CritChance =>

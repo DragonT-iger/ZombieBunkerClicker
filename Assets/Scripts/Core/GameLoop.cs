@@ -8,11 +8,11 @@ namespace ZBD.Core
 {
     /// <summary>
     /// 게임 진입점. 씬 설정 없이 Play 시 자동 생성된다.
-    /// 온라인: 1초마다 Simulator.Tick / 시작 시: 오프라인 catch-up.
+    /// 온라인: 0.1초마다 Simulator.Tick / 시작 시: 오프라인 catch-up.
     /// </summary>
     public sealed class GameLoop : MonoBehaviour
     {
-        const float TickSeconds = 1f;
+        const float TickSeconds = 1f / SimBalance.TicksPerSecond;
         const int MaxSpeed = 3;
 
         BunkerState _state;

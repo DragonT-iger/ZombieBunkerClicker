@@ -434,17 +434,17 @@ namespace ZBD.View.UI
             RefreshUpgrade(in s, UpgradeKind.Armor,
                 $"방어력  Lv{s.ArmorLevel}\n받는 피해 -{s.Armor}");
             RefreshUpgrade(in s, UpgradeKind.Regen,
-                $"체력 재생  Lv{s.RegenLevel}\n{SimBalance.WallRegenInterval}초마다 +{s.WallRegen}");
+                $"체력 재생  Lv{s.RegenLevel}\n{TicksToSeconds(SimBalance.WallRegenInterval)}초마다 +{s.WallRegen}");
             RefreshUpgrade(in s, UpgradeKind.Tick,
-                $"자동 실행 틱  Lv{s.TickLevel}\n{s.AutoInterval}초마다 실행");
+                $"자동 실행 틱  Lv{s.TickLevel}\n{TicksToSeconds(s.AutoInterval)}초마다 실행");
             RefreshUpgrade(in s, UpgradeKind.AttackSpeed,
-                $"공격 속도  Lv{s.AttackSpeedLevel}\n{s.AttackInterval}초마다 발사");
+                $"공격 속도  Lv{s.AttackSpeedLevel}\n{TicksToSeconds(s.AttackInterval)}초마다 발사");
             RefreshUpgrade(in s, UpgradeKind.Crit,
                 $"치명타 확률  Lv{s.CritLevel}\n{s.CritChance}%");
             RefreshUpgrade(in s, UpgradeKind.CritDamage,
                 $"치명타 데미지  Lv{s.CritDamageLevel}\nx{s.CritDamagePercent / 100f:0.##}");
             RefreshUpgrade(in s, UpgradeKind.AmmoGather,
-                $"탄약 수집  Lv{s.AmmoLevel}\n{SimBalance.AmmoGatherInterval}초마다 +{s.AmmoPerGather}");
+                $"탄약 수집  Lv{s.AmmoLevel}\n{TicksToSeconds(SimBalance.AmmoGatherInterval)}초마다 +{s.AmmoPerGather}");
             RefreshUpgrade(in s, UpgradeKind.ScrapGain,
                 $"고철 수집  Lv{s.ScrapLevel}\n탭당 +{s.TapGain}");
             RefreshUpgrade(in s, UpgradeKind.AmmoCap,
@@ -466,6 +466,10 @@ namespace ZBD.View.UI
 
             _breachPanel.gameObject.SetActive(s.Breached);
         }
+
+        /// <summary>틱 수를 초 표시 문자열로 (예: 20틱 → "2", 2틱 → "0.2").</summary>
+        static string TicksToSeconds(int ticks) =>
+            (ticks / (float)SimBalance.TicksPerSecond).ToString("0.#");
 
         void RefreshUpgrade(in BunkerState s, UpgradeKind kind, string statLine)
         {

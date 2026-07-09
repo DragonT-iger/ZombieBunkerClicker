@@ -22,7 +22,7 @@ Assets/Scripts/
 - **상태**: [BunkerState.cs](../Assets/Scripts/Sim/BunkerState.cs) — 게임 전체 상태를 담는 `struct`.
   업그레이드 파생값(공격력, 최대 벽 HP, 자동 실행 간격)은 계산 프로퍼티.
 - **틱 함수**: [Simulator.cs](../Assets/Scripts/Sim/Simulator.cs)의 `Tick(state, routines, mode, logger)` —
-  1틱(=1초) 진행한 새 상태를 반환. 내부 순서: 매크로 슬롯 실행 → 벙커 자동 공격
+  1틱(=0.1초, `SimBalance.TicksPerSecond`) 진행한 새 상태를 반환. 내부 순서: 매크로 슬롯 실행 → 벙커 자동 공격
   (탄약 소모, 치명타 = 데미지 배수, 좀비 HP에 데미지 이월 적용) → 탄약 수집 →
   벽 체력 재생 → 좀비의 방벽 공격(방어력 감산, `WallDamaged` 이벤트) → 낮/밤 전환.
 - **매크로**: [RoutineConfig.cs](../Assets/Scripts/Sim/RoutineConfig.cs) — `SimCommandType[]` 단일 시퀀스.
@@ -44,7 +44,7 @@ Assets/Scripts/
 
 ## 3. 오프라인 시뮬레이션 (idle 핵심)
 
-- 온라인과 오프라인이 **같은 `Tick` 함수**를 사용한다. 오프라인 복귀 = 경과 초만큼 틱 재생
+- 온라인과 오프라인이 **같은 `Tick` 함수**를 사용한다. 오프라인 복귀 = 경과 초를 틱으로 환산해 재생
   (`Simulator.Run`, 상한은 SimBalance 참조). 24시간치도 1초 미만에 끝난다 (성능 테스트로 보증).
 - 시간 소스: `DateTimeOffset.UtcNow` − 저장 시각. 상한이 시계 조작 이득을 제한한다.
 - `SimMode.Offline`에서는 방벽 붕괴 시 함락 대신 자원 손실 정책이 적용된다 (정책 의도는 GDD §5).
@@ -54,7 +54,7 @@ Assets/Scripts/
 
 - **진입점**: [GameLoop.cs](../Assets/Scripts/Core/GameLoop.cs) —
   `[RuntimeInitializeOnLoadMethod]`로 자동 생성되므로 **씬 편집이 필요 없다**.
-  역할: 저장 로드 + 오프라인 catch-up → 1초 누적마다 `Tick` → HUD/뷰 갱신.
+  역할: 저장 로드 + 오프라인 catch-up → 틱 길이(0.1초) 누적마다 `Tick` → HUD/뷰 갱신.
   배속(x1~x3)은 여기서 deltaTime을 곱해 틱을 가속하는 프레젠테이션 기능.
 - **낮밤**: [DayNightController.cs](../Assets/Scripts/Core/DayNightController.cs) —
   `Simulator.DayNightBlend`(0=낮, 1=밤)를 전역 쉐이더 프로퍼티 `_GlobalDayNight`로 송출.
