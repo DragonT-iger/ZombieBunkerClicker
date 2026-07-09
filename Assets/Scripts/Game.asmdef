@@ -2,7 +2,8 @@
     "name": "Game",
     "rootNamespace": "ZBD",
     "references": [
-        "Sim"
+        "Sim",
+        "Unity.InputSystem"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

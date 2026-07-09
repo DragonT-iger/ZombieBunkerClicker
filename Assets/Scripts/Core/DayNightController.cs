@@ -13,6 +13,13 @@ namespace ZBD.Core
         float _current;
         Material _skyMaterial;
 
+        /// <summary>현재 블렌드 (0=낮, 1=밤). 뷰 레이어의 앰비언트 틴트에 사용.</summary>
+        public float CurrentBlend => _current;
+
+        /// <summary>스프라이트에 곱할 앰비언트 색 (밤일수록 어둡고 푸르게).</summary>
+        public Color Ambient =>
+            Color.Lerp(Color.white, new Color(0.35f, 0.38f, 0.55f), _current);
+
         public void Initialize(Camera cam)
         {
             var shader = Shader.Find("ZBD/DayNightSky");
