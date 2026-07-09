@@ -6,31 +6,66 @@ namespace ZBD.Sim
         public const int DayTicks = 90;
         public const int NightTicks = 60;
 
-        /// <summary>슬롯 명령이 실행되는 간격 (틱).</summary>
+        /// <summary>매크로 슬롯 자동 실행 기본 간격 (틱). 틱 업그레이드로 단축.</summary>
         public const int CommandInterval = 10;
 
-        /// <summary>식량 1 소모 간격 (틱).</summary>
-        public const int FoodInterval = 30;
+        /// <summary>자동 실행 간격 하한 — 실제 시간(1틱)보다 빨라지지 않게 여유를 둔 최소값.</summary>
+        public const int MinAutoInterval = 2;
 
         /// <summary>좀비가 벽을 공격하는 간격 (틱, 밤에만).</summary>
         public const int ZombieAttackInterval = 5;
 
-        public const int MaxWallHp = 100;
-        public const int MaxFatigue = 100;
-        /// <summary>이 값 이상이면 명령 효율 절반.</summary>
-        public const int FatigueThreshold = 80;
+        /// <summary>시작 시 보유(언락된) 매크로 슬롯 수. 이후 언락으로 증가, 상한 없음.</summary>
+        public const int BaseSlotCapacity = 4;
 
-        // 명령 효과
-        public const int ScavengeScrap = 3;
-        public const int ScavengeFood = 2;
-        public const int ScavengeFatigue = 4;
-        public const int RepairAmount = 8;
-        public const int RepairScrapCost = 2;
-        public const int FireKills = 2;
-        public const int FireAmmoCost = 2;
-        public const int RestRecovery = 6;
-        public const int CraftAmmo = 3;
-        public const int CraftScrapCost = 2;
+        public const int MaxWallHp = 100;
+
+        // 방어력 (좀비 공격 1회당 받는 피해 감소, 최소 피해 1은 남는다)
+        public const int ArmorPerLevel = 1;
+
+        // 체력 재생 (주기적으로 벽 HP 회복, Lv0 = 없음)
+        public const int WallRegenInterval = 10; // 틱
+        public const int WallRegenPerLevel = 1;
+
+        /// <summary>수동 수집(화면 탭) 1회 획득 고철 — 직접 탭과 Tap 블록이 공유.</summary>
+        public const int TapScrapGain = 2;
+        public const int TapScrapPerLevel = 1; // 고철 수집 업그레이드 Lv당 +
+
+        // 자동 공격 (밤, 탄약 소모, 데미지 기반)
+        public const int BaseAttackPower = 1; // 발사 1회 데미지
+        public const int BaseAttackInterval = 10;
+        public const int MinAttackInterval = 2;
+        public const int AttackAmmoCost = 1;
+
+        // 좀비 개체 HP (날짜가 갈수록 단계적으로 강해짐)
+        public const int ZombieBaseHp = 1;
+        public const int ZombieHpPerDays = 4; // 이 일수마다 HP +1
+
+        // 치명타 (발사 데미지에 배수)
+        public const int CritChancePerLevel = 5;         // %p / Lv
+        public const int CritChanceCap = 50;             // %
+        public const int BaseCritDamagePercent = 200;    // 기본 배수 (200 = x2)
+        public const int CritDamagePercentPerLevel = 50; // Lv당 +50%p
+
+        // 탄약 수집 (주기적 자동 획득, 보유 상한까지만)
+        public const int AmmoGatherInterval = 15; // 틱
+        public const int AmmoGatherBase = 1;      // Lv0 획득량
+        public const int BaseAmmoCap = 20;        // 기본 보유 상한
+        public const int AmmoCapPerLevel = 10;    // 탄약 최대치 업그레이드 Lv당 +
+
+        // 업그레이드 (비용은 고철, 레벨마다 배수 증가)
+        public const int WallHpPerLevel = 25;
+        public const int AttackUpgradeBaseCost = 15;
+        public const int WallUpgradeBaseCost = 20;
+        public const int TickUpgradeBaseCost = 40;
+        public const int AttackSpeedUpgradeBaseCost = 30;
+        public const int CritUpgradeBaseCost = 35;
+        public const int CritDamageUpgradeBaseCost = 45;
+        public const int AmmoUpgradeBaseCost = 25;
+        public const int ScrapUpgradeBaseCost = 10;
+        public const int AmmoCapUpgradeBaseCost = 20;
+        public const int ArmorUpgradeBaseCost = 30;
+        public const int RegenUpgradeBaseCost = 35;
 
         // 밤 웨이브
         public const int WaveBase = 4;

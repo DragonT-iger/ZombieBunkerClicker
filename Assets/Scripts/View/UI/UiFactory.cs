@@ -103,6 +103,32 @@ namespace ZBD.View.UI
             return button;
         }
 
+        /// <summary>
+        /// 세로 스크롤 영역 (마우스 휠·드래그). 반환값은 content —
+        /// 자식들은 content 상단 기준(anchor y=1)으로 픽셀 오프셋 배치한다.
+        /// </summary>
+        public static RectTransform ScrollView(Transform parent, string name,
+            Vector2 anchorMin, Vector2 anchorMax, float contentHeight)
+        {
+            var viewport = Panel(parent, name, anchorMin, anchorMax,
+                new Color(0f, 0f, 0f, 0.20f));
+            viewport.gameObject.AddComponent<RectMask2D>();
+
+            var content = Panel(viewport, "Content",
+                new Vector2(0f, 1f), new Vector2(1f, 1f), Color.clear);
+            content.pivot = new Vector2(0.5f, 1f);
+            content.sizeDelta = new Vector2(0f, contentHeight);
+
+            var scroll = viewport.gameObject.AddComponent<ScrollRect>();
+            scroll.content = content;
+            scroll.viewport = viewport;
+            scroll.horizontal = false;
+            scroll.vertical = true;
+            scroll.movementType = ScrollRect.MovementType.Clamped;
+            scroll.scrollSensitivity = 40f;
+            return content;
+        }
+
         /// <summary>배경 + 채움 바. 반환된 RectTransform의 anchorMax.x를 갱신해 채움량 조절.</summary>
         public static RectTransform Bar(Transform parent, string name, Color fillColor,
             Vector2 anchorMin, Vector2 anchorMax,

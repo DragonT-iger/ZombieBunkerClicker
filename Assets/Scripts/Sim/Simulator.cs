@@ -17,7 +17,9 @@ namespace ZBD.Sim
             s.TickInPhase++;
 
             s = ExecuteSlotIfDue(s, routines);
-            s = ConsumeFoodIfDue(s, log);
+            s = BunkerAttackIfDue(s, log);
+            s = GatherAmmoIfDue(s);
+            s = RegenWallIfDue(s);
             s = ZombieAttackIfDue(s, mode, log);
             s = AdvancePhaseIfDue(s, log);
 
@@ -35,11 +37,70 @@ namespace ZBD.Sim
             return s;
         }
 
+        /// <summary>
+        /// 밤 자동 공격: 공격 간격마다 탄약을 소모하고 데미지를 가한다.
+        /// 탄약이 없으면 발사하지 못한다. 치명타 시 데미지 배수.
+        /// </summary>
+        static BunkerState BunkerAttackIfDue(BunkerState s, ISimLogger log)
+        {
+            if (s.Phase != Phase.Night || s.Zombies <= 0) return s;
+            if (s.TickInPhase % s.AttackInterval != 0) return s;
+            if (s.Ammo < SimBalance.AttackAmmoCost) return s;
+
+            s.Ammo -= SimBalance.AttackAmmoCost;
+
+            int damage = s.AttackPower;
+            if (s.CritChance > 0 && s.NextRandom(100) < s.CritChance)
+            {
+                damage = damage * s.CritDamagePercent / 100;
+            }
+
+            int kills = ApplyDamage(ref s, damage);
+            log.Log(new SimEvent(SimEventType.BunkerFired, s.Day, kills));
+            return s;
+        }
+
+        /// <summary>
+        /// 좀비에게 데미지 적용. 초과 데미지는 다음 좀비로 이월되고,
+        /// 다 못 죽인 데미지는 맨 앞 좀비의 남은 HP로 누적된다. 처치 수 반환.
+        /// </summary>
+        static int ApplyDamage(ref BunkerState s, int damage)
+        {
+            int kills = 0;
+            while (damage > 0 && s.Zombies > 0)
+            {
+                int front = s.FrontZombieHp > 0 ? s.FrontZombieHp : s.CurrentZombieHp;
+                if (damage >= front)
+                {
+                    damage -= front;
+                    s.FrontZombieHp = 0;
+                    s.Zombies--;
+                    kills++;
+                }
+                else
+                {
+                    s.FrontZombieHp = front - damage;
+                    damage = 0;
+                }
+            }
+            return kills;
+        }
+
+        /// <summary>탄약 수집: 일정 간격마다 보유 상한까지 자동 획득 (업그레이드로 획득량·상한 증가).</summary>
+        static BunkerState GatherAmmoIfDue(BunkerState s)
+        {
+            if (s.TotalTicks % SimBalance.AmmoGatherInterval != 0) return s;
+            if (s.Ammo >= s.MaxAmmo) return s;
+
+            s.Ammo = Math.Min(s.MaxAmmo, s.Ammo + s.AmmoPerGather);
+            return s;
+        }
+
         static BunkerState ExecuteSlotIfDue(BunkerState s, RoutineConfig routines)
         {
-            if (s.TickInPhase % SimBalance.CommandInterval != 0) return s;
+            if (s.TickInPhase % s.AutoInterval != 0) return s;
 
-            SimCommandType[] slots = routines.SlotsFor(s.Phase);
+            SimCommandType[] slots = routines.Slots;
             if (slots == null || slots.Length == 0) return s;
 
             int index = s.SlotCursor % slots.Length;
@@ -47,64 +108,58 @@ namespace ZBD.Sim
             return ExecuteCommand(s, slots[index]);
         }
 
+        /// <summary>블록 = 버튼 누르기 시도. 조건이 안 되면 조용히 실패하고 넘어간다.</summary>
         static BunkerState ExecuteCommand(BunkerState s, SimCommandType cmd)
         {
-            // 피로 임계 초과 시 효율 절반
-            int eff = s.Fatigue >= SimBalance.FatigueThreshold ? 2 : 1;
-
             switch (cmd)
             {
-                case SimCommandType.Scavenge:
-                    s.Scrap += SimBalance.ScavengeScrap / eff;
-                    s.Food += SimBalance.ScavengeFood / eff;
-                    s.Fatigue = Math.Min(SimBalance.MaxFatigue, s.Fatigue + SimBalance.ScavengeFatigue);
+                case SimCommandType.Tap:
+                    s.Scrap += s.TapGain;
                     break;
-
-                case SimCommandType.Repair:
-                    if (s.Scrap >= SimBalance.RepairScrapCost && s.WallHp < SimBalance.MaxWallHp)
-                    {
-                        s.Scrap -= SimBalance.RepairScrapCost;
-                        s.WallHp = Math.Min(SimBalance.MaxWallHp, s.WallHp + SimBalance.RepairAmount / eff);
-                    }
+                case SimCommandType.BuyAttack:
+                    Upgrades.TryBuy(ref s, UpgradeKind.Attack);
                     break;
-
-                case SimCommandType.Craft:
-                    if (s.Scrap >= SimBalance.CraftScrapCost)
-                    {
-                        s.Scrap -= SimBalance.CraftScrapCost;
-                        s.Ammo += SimBalance.CraftAmmo / eff;
-                    }
+                case SimCommandType.BuyWall:
+                    Upgrades.TryBuy(ref s, UpgradeKind.Wall);
                     break;
-
-                case SimCommandType.Fire:
-                    if (s.Zombies > 0 && s.Ammo >= SimBalance.FireAmmoCost)
-                    {
-                        s.Ammo -= SimBalance.FireAmmoCost;
-                        s.Zombies = Math.Max(0, s.Zombies - SimBalance.FireKills / eff);
-                    }
+                case SimCommandType.BuyTick:
+                    Upgrades.TryBuy(ref s, UpgradeKind.Tick);
                     break;
-
-                case SimCommandType.Rest:
-                    s.Fatigue = Math.Max(0, s.Fatigue - SimBalance.RestRecovery);
+                case SimCommandType.BuyAttackSpeed:
+                    Upgrades.TryBuy(ref s, UpgradeKind.AttackSpeed);
+                    break;
+                case SimCommandType.BuyCrit:
+                    Upgrades.TryBuy(ref s, UpgradeKind.Crit);
+                    break;
+                case SimCommandType.BuyCritDamage:
+                    Upgrades.TryBuy(ref s, UpgradeKind.CritDamage);
+                    break;
+                case SimCommandType.BuyAmmo:
+                    Upgrades.TryBuy(ref s, UpgradeKind.AmmoGather);
+                    break;
+                case SimCommandType.BuyScrap:
+                    Upgrades.TryBuy(ref s, UpgradeKind.ScrapGain);
+                    break;
+                case SimCommandType.BuyAmmoCap:
+                    Upgrades.TryBuy(ref s, UpgradeKind.AmmoCap);
+                    break;
+                case SimCommandType.BuyArmor:
+                    Upgrades.TryBuy(ref s, UpgradeKind.Armor);
+                    break;
+                case SimCommandType.BuyRegen:
+                    Upgrades.TryBuy(ref s, UpgradeKind.Regen);
                     break;
             }
             return s;
         }
 
-        static BunkerState ConsumeFoodIfDue(BunkerState s, ISimLogger log)
+        /// <summary>체력 재생: 일정 간격마다 벽 HP 회복 (Lv0 = 없음, 최대치까지).</summary>
+        static BunkerState RegenWallIfDue(BunkerState s)
         {
-            if (s.TotalTicks % SimBalance.FoodInterval != 0) return s;
+            if (s.WallRegen <= 0 || s.WallHp >= s.MaxWallHp) return s;
+            if (s.TotalTicks % SimBalance.WallRegenInterval != 0) return s;
 
-            if (s.Food > 0)
-            {
-                s.Food--;
-            }
-            else
-            {
-                // 굶주림: 피로 가속
-                s.Fatigue = Math.Min(SimBalance.MaxFatigue, s.Fatigue + 2);
-                log.Log(new SimEvent(SimEventType.FoodDepleted, s.Day, 0));
-            }
+            s.WallHp = Math.Min(s.MaxWallHp, s.WallHp + s.WallRegen);
             return s;
         }
 
@@ -113,16 +168,18 @@ namespace ZBD.Sim
             if (s.Phase != Phase.Night || s.Zombies <= 0) return s;
             if (s.TickInPhase % SimBalance.ZombieAttackInterval != 0) return s;
 
-            int damage = Math.Max(1, s.Zombies / 2);
+            // 방어력이 피해를 줄이되 최소 1은 들어온다
+            int damage = Math.Max(1, Math.Max(1, s.Zombies / 2) - s.Armor);
             s.WallHp -= damage;
+            log.Log(new SimEvent(SimEventType.WallDamaged, s.Day, damage));
 
             if (s.WallHp > 0) return s;
 
             if (mode == SimMode.Offline)
             {
-                // 오프라인 정책: 함락 대신 자원 대량 손실 + 벽 일부 복구 (GDD §5.4)
+                // 오프라인 정책: 함락 대신 자원 대량 손실 + 벽 일부 복구 (GDD §5)
                 s.Scrap -= s.Scrap * SimBalance.OfflineBreachLossPercent / 100;
-                s.Food -= s.Food * SimBalance.OfflineBreachLossPercent / 100;
+                s.Ammo -= s.Ammo * SimBalance.OfflineBreachLossPercent / 100;
                 s.WallHp = SimBalance.MaxWallHp * SimBalance.OfflineBreachWallRestorePercent / 100;
                 s.Zombies = 0;
                 log.Log(new SimEvent(SimEventType.OfflineBreachPenalty, s.Day, 0));
@@ -147,6 +204,7 @@ namespace ZBD.Sim
                            + s.Day * SimBalance.WavePerDay
                            + s.NextRandom(SimBalance.WaveRandomRange);
                 s.Zombies = wave;
+                s.FrontZombieHp = 0;
                 log.Log(new SimEvent(SimEventType.NightStarted, s.Day, wave));
                 log.Log(new SimEvent(SimEventType.WaveSpawned, s.Day, wave));
             }
@@ -156,6 +214,7 @@ namespace ZBD.Sim
                 s.TickInPhase = 0;
                 s.SlotCursor = 0;
                 s.Zombies = 0; // 새벽: 남은 좀비 퇴각
+                s.FrontZombieHp = 0;
                 s.Scrap += SimBalance.DawnSurvivalScrap;
                 s.Day++;
                 log.Log(new SimEvent(SimEventType.DawnSurvived, s.Day - 1, 0));

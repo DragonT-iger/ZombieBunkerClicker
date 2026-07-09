@@ -4,13 +4,15 @@ using UnityEngine;
 namespace ZBD.View
 {
     /// <summary>
-    /// 좀비 떼 비주얼. 시뮬의 좀비 수(state.Zombies)에 맞춰 개체를 스폰/제거하고
-    /// 오른쪽에서 방벽까지 걸어와 공격 모션을 반복한다. 로직은 전부 시뮬에 있고 여긴 연출만.
+    /// 좀비 떼 비주얼 (탑다운). 시뮬의 좀비 수(state.Zombies)에 맞춰 개체를 스폰/제거하고,
+    /// 사방(랜덤 각도)에서 중앙 벙커를 향해 걸어와 방벽 링 앞에서 공격 모션을 반복한다.
+    /// 좀비는 밤에만 존재한다 — 시뮬이 밤 시작에 스폰, 새벽에 0으로 만들며 뷰는 그걸 따라간다.
     /// </summary>
     public sealed class ZombieHorde : MonoBehaviour
     {
         const int MaxVisible = 30;      // 시뮬 수가 커져도 화면엔 이만큼만
-        const float SpawnX = 10f;
+        const float SpawnRadiusMin = 7f;
+        const float SpawnRadiusMax = 10f;
         const float WalkSpeed = 1.2f;
         const float DieSeconds = 0.7f;
 
@@ -19,15 +21,20 @@ namespace ZBD.View
             public Transform Transform;
             public SpriteRenderer Renderer;
             public Color BaseColor;
-            public float TargetX;
+            public Vector2 Direction;   // 중앙을 향한 단위 벡터
+            public float StopRadius;    // 방벽 앞 정지 거리 (개체별 오프셋)
             public float BobPhase;
-            public float DieTimer; // 0보다 크면 사망 연출 중
+            public float DieTimer;      // 0보다 크면 사망 연출 중
         }
 
         readonly List<ZombieVisual> _active = new List<ZombieVisual>();
         readonly List<ZombieVisual> _dying = new List<ZombieVisual>();
         readonly Stack<ZombieVisual> _pool = new Stack<ZombieVisual>();
         Sprite[] _variants;
+
+        SpriteRenderer _beam;   // 자동 공격 빔 (재사용)
+        float _beamTimer;
+        const float BeamSeconds = 0.18f;
 
         public static ZombieHorde Create()
         {
@@ -39,7 +46,45 @@ namespace ZBD.View
                 SpriteFactory.Zombie(1),
                 SpriteFactory.Zombie(2),
             };
+            var beamGo = new GameObject("AttackBeam");
+            beamGo.transform.SetParent(go.transform, false);
+            horde._beam = beamGo.AddComponent<SpriteRenderer>();
+            horde._beam.sprite = SpriteFactory.Rect(2, 2, new Color(1f, 0.9f, 0.5f), 0f, 99);
+            horde._beam.sortingOrder = 25;
+            beamGo.SetActive(false);
+
             return horde;
+        }
+
+        /// <summary>자동 공격 연출: 벙커에서 방벽 근처 좀비에게 빔을 쏜다. 틱 이벤트로 호출.</summary>
+        public void ShowAttack()
+        {
+            if (_active.Count == 0) return;
+
+            // 가장 가까운(방벽에 붙은) 개체 우선
+            Vector2 center = BunkerView.Center;
+            Transform target = _active[0].Transform;
+            float best = float.MaxValue;
+            for (int i = 0; i < _active.Count; i++)
+            {
+                float d = Vector2.SqrMagnitude((Vector2)_active[i].Transform.position - center);
+                if (d < best) { best = d; target = _active[i].Transform; }
+            }
+
+            Vector2 to = target.position;
+            Vector2 mid = (center + to) * 0.5f;
+            float dist = Vector2.Distance(center, to);
+            float angle = Mathf.Atan2(to.y - center.y, to.x - center.x) * Mathf.Rad2Deg;
+
+            var t = _beam.transform;
+            t.position = new Vector3(mid.x, mid.y, -0.6f);
+            t.rotation = Quaternion.Euler(0f, 0f, angle);
+            t.localScale = new Vector3(dist / 0.2f, 0.4f, 1f); // 스프라이트 0.2 world 기준
+            var color = _beam.color;
+            color.a = 1f;
+            _beam.color = color;
+            _beam.gameObject.SetActive(true);
+            _beamTimer = BeamSeconds;
         }
 
         /// <summary>시뮬 좀비 수와 화면 개체 수를 맞춘다. 틱 후 호출.</summary>
@@ -51,30 +96,42 @@ namespace ZBD.View
             while (_active.Count > target) Kill(_active.Count - 1);
         }
 
-        /// <summary>매 프레임 연출: 걷기, 공격 흔들림, 사망 페이드.</summary>
+        /// <summary>매 프레임 연출: 접근, 공격 들이받기, 사망 페이드.</summary>
         public void Animate(float dt, Color ambient)
         {
             float time = Time.time;
+            Vector2 center = BunkerView.Center;
 
             for (int i = 0; i < _active.Count; i++)
             {
                 var z = _active[i];
-                var pos = z.Transform.position;
+                Vector2 pos = z.Transform.position;
+                float dist = Vector2.Distance(pos, center);
 
-                if (pos.x > z.TargetX)
+                if (dist > z.StopRadius)
                 {
-                    // 접근: 걷기 + 절뚝이는 상하 흔들림
-                    pos.x -= WalkSpeed * dt;
-                    pos.y = BunkerView.GroundY + Mathf.Abs(Mathf.Sin(time * 6f + z.BobPhase)) * 0.06f;
+                    // 접근: 중앙으로 걷기 + 절뚝이는 좌우 흔들림
+                    Vector2 side = new Vector2(-z.Direction.y, z.Direction.x);
+                    pos += z.Direction * (WalkSpeed * dt);
+                    pos += side * (Mathf.Sin(time * 6f + z.BobPhase) * 0.15f * dt);
                 }
                 else
                 {
-                    // 방벽 도달: 공격 모션 (앞뒤 들이받기)
-                    pos.x = z.TargetX + Mathf.Sin(time * 8f + z.BobPhase) * 0.06f - 0.03f;
-                    pos.y = BunkerView.GroundY;
+                    // 방벽 도달: 정지 — 피해는 시뮬이 넣고, 연출은 피해 숫자 팝업이 담당
+                    pos = center + (pos - center).normalized * z.StopRadius;
                 }
-                z.Transform.position = pos;
+
+                z.Transform.position = new Vector3(pos.x, pos.y, -0.5f);
                 z.Renderer.color = z.BaseColor * ambient;
+            }
+
+            if (_beamTimer > 0f)
+            {
+                _beamTimer -= dt;
+                var c = _beam.color;
+                c.a = Mathf.Clamp01(_beamTimer / BeamSeconds);
+                _beam.color = c;
+                if (_beamTimer <= 0f) _beam.gameObject.SetActive(false);
             }
 
             for (int i = _dying.Count - 1; i >= 0; i--)
@@ -83,8 +140,8 @@ namespace ZBD.View
                 z.DieTimer -= dt;
                 float t = Mathf.Clamp01(z.DieTimer / DieSeconds);
 
-                // 뒤로 넘어지며 페이드아웃
-                z.Transform.rotation = Quaternion.Euler(0f, 0f, -80f * (1f - t));
+                // 쓰러지며 페이드아웃
+                z.Transform.rotation *= Quaternion.Euler(0f, 0f, 220f * dt);
                 var c = z.BaseColor * ambient;
                 c.a = t;
                 z.Renderer.color = c;
@@ -102,14 +159,21 @@ namespace ZBD.View
         {
             ZombieVisual z = _pool.Count > 0 ? _pool.Pop() : NewVisual();
 
-            int index = _active.Count;
-            // 방벽 앞에 줄지어 서도록 개체별 목표 오프셋
-            z.TargetX = BunkerView.WallX + 0.55f + (index % 6) * 0.38f + (index / 6) * 0.15f;
+            // 사방 랜덤 각도에서 등장
+            float angle = Random.value * Mathf.PI * 2f;
+            float radius = Random.Range(SpawnRadiusMin, SpawnRadiusMax);
+            Vector2 spawnPos = BunkerView.Center
+                + new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * radius;
+
+            z.Direction = (BunkerView.Center - spawnPos).normalized;
+            z.StopRadius = BunkerView.WallRadius + 0.35f + Random.value * 0.5f;
             z.BobPhase = Random.value * 10f;
             z.DieTimer = 0f;
 
-            z.Transform.position = new Vector3(SpawnX + Random.value * 3f, BunkerView.GroundY, -0.5f);
-            z.Transform.rotation = Quaternion.identity;
+            z.Transform.position = new Vector3(spawnPos.x, spawnPos.y, -0.5f);
+            // 스프라이트는 왼쪽(-X)을 보고 그려져 있음 → 진행 방향으로 회전
+            float facing = Mathf.Atan2(z.Direction.y, z.Direction.x) * Mathf.Rad2Deg;
+            z.Transform.rotation = Quaternion.Euler(0f, 0f, facing + 180f);
             z.Transform.gameObject.SetActive(true);
             z.Renderer.sprite = _variants[Random.Range(0, _variants.Length)];
             z.Renderer.color = z.BaseColor;

@@ -8,15 +8,20 @@ namespace ZBD.Core
     [Serializable]
     public sealed class SaveData
     {
+        public int Version;
         public BunkerState State;
         public long SavedUnixTime;
-        public int[] DaySlots;
-        public int[] NightSlots;
+        public int[] Slots;
+        public int[] DaySlots;   // legacy, Version 0
+        public int[] NightSlots; // legacy, Version 0
     }
 
     /// <summary>JSON 저장/로드. 경로: persistentDataPath/save.json</summary>
     public static class SaveSystem
     {
+        /// <summary>포맷이 호환 불가능하게 바뀔 때 올린다. 구버전 세이브는 Migrate가 끌어올린다.</summary>
+        const int SaveVersion = 4;
+
         static string SavePath => Path.Combine(Application.persistentDataPath, "save.json");
 
         public static void Save(in BunkerState state, RoutineConfig routines)
@@ -25,10 +30,10 @@ namespace ZBD.Core
             {
                 var data = new SaveData
                 {
+                    Version = SaveVersion,
                     State = state,
                     SavedUnixTime = DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
-                    DaySlots = ToInts(routines.DaySlots),
-                    NightSlots = ToInts(routines.NightSlots),
+                    Slots = ToInts(routines.Slots),
                 };
                 File.WriteAllText(SavePath, JsonUtility.ToJson(data));
             }
@@ -38,14 +43,17 @@ namespace ZBD.Core
             }
         }
 
-        /// <summary>저장이 없거나 손상됐으면 null.</summary>
+        /// <summary>저장이 없거나 손상됐으면 null. 구버전은 마이그레이션해서 진행을 보존한다.</summary>
         public static SaveData Load()
         {
             try
             {
                 if (!File.Exists(SavePath)) return null;
                 var data = JsonUtility.FromJson<SaveData>(File.ReadAllText(SavePath));
-                if (data == null || data.DaySlots == null || data.NightSlots == null) return null;
+                if (data == null || data.Version > SaveVersion) return null;
+                EnsureSlots(data);
+                if (data.Slots == null || data.Slots.Length == 0) return null;
+                Migrate(data);
                 return data;
             }
             catch (Exception e)
@@ -55,13 +63,67 @@ namespace ZBD.Core
             }
         }
 
+        /// <summary>Version 0 세이브는 낮/밤 슬롯을 따로 저장했다. 현재 단일 매크로로 합쳐서 마이그레이션한다.</summary>
+        static void EnsureSlots(SaveData data)
+        {
+            if (data.Slots != null && data.Slots.Length > 0) return;
+
+            int dayLength = data.DaySlots != null ? data.DaySlots.Length : 0;
+            int nightLength = data.NightSlots != null ? data.NightSlots.Length : 0;
+            if (dayLength + nightLength == 0) return;
+
+            data.Slots = new int[dayLength + nightLength];
+            if (dayLength > 0) Array.Copy(data.DaySlots, 0, data.Slots, 0, dayLength);
+            if (nightLength > 0) Array.Copy(data.NightSlots, 0, data.Slots, dayLength, nightLength);
+        }
+
+        /// <summary>구버전 세이브를 현재 포맷으로 순차적으로 끌어올린다. 플레이어 진행은 보존.</summary>
+        static void Migrate(SaveData data)
+        {
+            if (data.Version < 2) MigrateV1ToV2(data);
+            if (data.Version < 3) MigrateV2ToV3(data);
+            if (data.Version < 4) MigrateV3ToV4(data);
+        }
+
+        /// <summary>
+        /// V1 → V2: 레거시 명령(구 1~5: 수집/수리/제작/사격/휴식) 삭제.
+        /// 구 번호 6~9(수동수집/공격/체력/틱)는 당시의 1~4로, 나머지는 당시의 빈칸(0)으로.
+        /// 상태의 새 필드(신규 업그레이드 레벨 등)는 JSON 역직렬화가 0으로 채운다.
+        /// </summary>
+        static void MigrateV1ToV2(SaveData data)
+        {
+            for (int i = 0; i < data.Slots.Length; i++)
+            {
+                int v = data.Slots[i];
+                data.Slots[i] = v >= 6 && v <= 9 ? v - 5 : 0;
+            }
+            data.Version = 2;
+        }
+
+        /// <summary>
+        /// V2 → V3: 빈칸 개념 삭제, 수동수집(Tap)이 0번 기본 블록이 됨.
+        /// 구 빈칸(0)은 기본 블록으로 흡수되고 나머지는 번호가 하나씩 당겨진다.
+        /// </summary>
+        static void MigrateV2ToV3(SaveData data)
+        {
+            for (int i = 0; i < data.Slots.Length; i++)
+            {
+                data.Slots[i] = Math.Max(0, data.Slots[i] - 1);
+            }
+            data.Version = 3;
+        }
+
+        /// <summary>V3 → V4: 슬롯 보유량(SlotCapacity) 도입. 구세이브는 0으로 읽히므로 채워준다.</summary>
+        static void MigrateV3ToV4(SaveData data)
+        {
+            data.State.SlotCapacity =
+                Math.Max(SimBalance.BaseSlotCapacity, data.Slots.Length);
+            data.Version = 4;
+        }
+
         public static RoutineConfig ToRoutine(SaveData data)
         {
-            return new RoutineConfig
-            {
-                DaySlots = ToCommands(data.DaySlots),
-                NightSlots = ToCommands(data.NightSlots),
-            };
+            return new RoutineConfig { Slots = ToCommands(data.Slots) };
         }
 
         static int[] ToInts(SimCommandType[] slots)

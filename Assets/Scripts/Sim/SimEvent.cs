@@ -5,11 +5,11 @@ namespace ZBD.Sim
         DayStarted,
         NightStarted,
         WaveSpawned,
+        WallDamaged, // Value = 받은 피해량
         WallBreached,
         OfflineBreachPenalty,
-        FoodDepleted,
-        AmmoDepleted,
         DawnSurvived,
+        BunkerFired, // Value = 처치 수
     }
 
     public readonly struct SimEvent

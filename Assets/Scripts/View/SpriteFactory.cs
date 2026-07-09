@@ -10,6 +10,30 @@ namespace ZBD.View
     {
         public const float PixelsPerUnit = 10f;
 
+        /// <summary>원형 링 스프라이트 (방벽 표현용). 중심 피벗.</summary>
+        public static Sprite Ring(int diameter, int thickness, Color color)
+        {
+            var tex = NewTexture(diameter, diameter);
+            float center = (diameter - 1) * 0.5f;
+            float outer = diameter * 0.5f;
+            float inner = outer - thickness;
+
+            for (int y = 0; y < diameter; y++)
+            {
+                for (int x = 0; x < diameter; x++)
+                {
+                    float dist = Mathf.Sqrt((x - center) * (x - center) + (y - center) * (y - center));
+                    if (dist <= outer && dist >= inner)
+                    {
+                        tex.SetPixel(x, y, color);
+                    }
+                }
+            }
+            tex.Apply();
+            return Sprite.Create(tex, new UnityEngine.Rect(0, 0, diameter, diameter),
+                new Vector2(0.5f, 0.5f), PixelsPerUnit);
+        }
+
         /// <summary>노이즈가 살짝 섞인 단색 사각형 스프라이트.</summary>
         public static Sprite Rect(int w, int h, Color color, float noise = 0.06f, int seed = 1)
         {
@@ -83,9 +107,9 @@ namespace ZBD.View
 
         static Sprite ToSprite(Texture2D tex, int w, int h)
         {
-            // pivot (0.5, 0): 발밑 기준 배치가 편하도록
+            // 중심 피벗: 탑다운 배치/회전 기준
             return Sprite.Create(tex, new UnityEngine.Rect(0, 0, w, h),
-                new Vector2(0.5f, 0f), PixelsPerUnit);
+                new Vector2(0.5f, 0.5f), PixelsPerUnit);
         }
     }
 }

@@ -1,13 +1,13 @@
 Shader "ZBD/DayNightSky"
 {
-    // 낮/밤 하늘 그라데이션을 전역 _GlobalDayNight(0=낮, 1=밤)로 블렌딩.
-    // TimeManager 쪽에서 Shader.SetGlobalFloat로 구동한다.
+    // 낮/밤 지면(탑다운 배경) 그라데이션을 전역 _GlobalDayNight(0=낮, 1=밤)로 블렌딩.
+    // DayNightController가 Shader.SetGlobalFloat로 구동한다.
     Properties
     {
-        _DayTop ("Day Top", Color) = (0.35, 0.62, 0.95, 1)
-        _DayBottom ("Day Bottom", Color) = (0.78, 0.88, 0.98, 1)
-        _NightTop ("Night Top", Color) = (0.03, 0.04, 0.12, 1)
-        _NightBottom ("Night Bottom", Color) = (0.10, 0.09, 0.25, 1)
+        _DayTop ("Day Top", Color) = (0.38, 0.44, 0.30, 1)
+        _DayBottom ("Day Bottom", Color) = (0.32, 0.37, 0.25, 1)
+        _NightTop ("Night Top", Color) = (0.05, 0.06, 0.13, 1)
+        _NightBottom ("Night Bottom", Color) = (0.03, 0.04, 0.09, 1)
         _SunsetTint ("Sunset Tint", Color) = (0.95, 0.45, 0.25, 1)
     }
 
