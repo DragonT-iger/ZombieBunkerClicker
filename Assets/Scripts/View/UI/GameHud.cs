@@ -14,12 +14,14 @@ namespace ZBD.View.UI
         public Action<int, SimCommandType> OnSetSlot; // 매크로 슬롯에 블록 배치/되돌리기
         public Action<int> OnResizeSlots;             // 사용 슬롯 수 증감 (+1/-1)
         public Action OnToggleSpeed;
-        public Action OnRestart;
+        public Action<SessionTheme> OnStartSession;
+        public Action OnReturnToLobby;
+        public Action OnResetSave; // 설정 > 저장 초기화
     }
 
     /// <summary>
     /// 게임 HUD (UGUI, 런타임 조립).
-    /// 레이아웃: 최하층 투명 탭 캐처(수동 수집) / 좌상단 자원 / 우상단 날짜·배속
+    /// 레이아웃: 최하층 투명 탭 캐처(수동 수집) / 좌상단 자원 / 우상단 웨이브·배속
     ///          / 중단 상태 스트립(벽 HP) / 하단 탭 패널 — [업그레이드] [프로그래밍].
     /// 업그레이드 탭은 상세 그리드, 프로그래밍 탭은 큰 슬롯 리스트와 블록 선택 팝업을 보여준다.
     /// </summary>
@@ -43,6 +45,7 @@ namespace ZBD.View.UI
 
         Text _scrapText;
         Text _ammoText;
+        Text _coinText;
         Text _dayText;
         Text _speedText;
         Text _zombieText;
@@ -78,7 +81,14 @@ namespace ZBD.View.UI
 
         RectTransform _awayPanel;
         Text _awayText;
+        RectTransform _lobbyPanel;
         RectTransform _breachPanel;
+        Text _breachTitle;
+        Text _breachBody;
+        RectTransform _settingsPanel;
+        Text _soundToggleText;
+        Text _resetButtonText;
+        bool _resetArmed; // 저장 초기화 2단계 확인
         RectTransform _blockPickerPanel;
         Text _blockPickerTitle;
         int _blockPickerSlot = -1;
@@ -131,7 +141,7 @@ namespace ZBD.View.UI
             button.onClick.AddListener(() => _callbacks.OnTapCollect());
         }
 
-        // ---- 상단: 좌측 자원(비상호작용) / 우측 날짜·배속 ----
+        // ---- 상단: 좌측 자원(비상호작용) / 우측 웨이브·배속 ----
 
         void BuildTopBar(Transform root)
         {
@@ -140,8 +150,9 @@ namespace ZBD.View.UI
 
             _scrapText = StatLabel(top, "Scrap", 0);
             _ammoText = StatLabel(top, "Ammo", 1);
+            _coinText = StatLabel(top, "Coin", 2);
 
-            _dayText = UiFactory.Label(top, "Day", "Day 1 낮", 40,
+            _dayText = UiFactory.Label(top, "Session", "로비", 40,
                 TextAnchor.UpperRight, UiFactory.TextMain,
                 new Vector2(0.5f, 0.55f), new Vector2(1f, 1f),
                 new Vector2(0f, 0f), new Vector2(-28f, -18f));
@@ -149,6 +160,10 @@ namespace ZBD.View.UI
             UiFactory.TextButton(top, "Speed", "x1", 36,
                 UiFactory.PanelDark, () => _callbacks.OnToggleSpeed(),
                 new Vector2(0.80f, 0.05f), new Vector2(0.97f, 0.50f), out _speedText);
+
+            UiFactory.TextButton(top, "Settings", "설정", 32,
+                UiFactory.PanelDark, OpenSettings,
+                new Vector2(0.60f, 0.05f), new Vector2(0.78f, 0.50f), out _);
         }
 
         static Text StatLabel(Transform parent, string name, int row)
@@ -160,7 +175,7 @@ namespace ZBD.View.UI
                 new Vector2(28f, 0f), new Vector2(0f, -12f));
         }
 
-        // ---- 중단: 벽 HP / 좀비 / 시간대 진행 스트립 ----
+        // ---- 중단: 벽 HP / 좀비 / 웨이브 진행 스트립 ----
 
         void BuildStatusStrip(Transform root)
         {
@@ -353,10 +368,25 @@ namespace ZBD.View.UI
                 new Vector2(0f, 0.02f), new Vector2(1f, 0.3f));
         }
 
-        // ---- 오버레이: 부재중 리포트 / 함락 ----
+        // ---- 오버레이: 로비 / 부재중 리포트 / 세션 종료 ----
 
         void BuildOverlays(Transform root)
         {
+            _lobbyPanel = UiFactory.Panel(root, "Lobby",
+                new Vector2(0.08f, 0.51f), new Vector2(0.92f, 0.83f), UiFactory.PanelDark);
+            UiFactory.Label(_lobbyPanel, "Title", "전투 세션 준비", 46,
+                TextAnchor.UpperCenter, UiFactory.Accent,
+                new Vector2(0.05f, 0.76f), new Vector2(0.95f, 0.96f));
+            UiFactory.Label(_lobbyPanel, "Guide", "테마는 세션이 끝날 때까지 고정됩니다", 29,
+                TextAnchor.UpperCenter, UiFactory.TextDim,
+                new Vector2(0.05f, 0.60f), new Vector2(0.95f, 0.76f));
+            UiFactory.TextButton(_lobbyPanel, "StartDay", "낮 테마 시작", 36,
+                UiFactory.AccentDim, () => _callbacks.OnStartSession(SessionTheme.Day),
+                new Vector2(0.08f, 0.16f), new Vector2(0.47f, 0.52f), out _);
+            UiFactory.TextButton(_lobbyPanel, "StartNight", "밤 테마 시작", 36,
+                new Color(0.18f, 0.20f, 0.40f, 1f), () => _callbacks.OnStartSession(SessionTheme.Night),
+                new Vector2(0.53f, 0.16f), new Vector2(0.92f, 0.52f), out _);
+
             _awayPanel = UiFactory.Panel(root, "AwayReport",
                 new Vector2(0.08f, 0.50f), new Vector2(0.92f, 0.82f), UiFactory.PanelDark);
             UiFactory.Label(_awayPanel, "Title", "— 부재중 리포트 —", 40,
@@ -372,15 +402,88 @@ namespace ZBD.View.UI
 
             _breachPanel = UiFactory.Panel(root, "Breach",
                 new Vector2(0.08f, 0.50f), new Vector2(0.92f, 0.80f), UiFactory.PanelDark);
-            UiFactory.Label(_breachPanel, "Title", "!! 벙커가 뚫렸습니다 !!", 46,
+            _breachTitle = UiFactory.Label(_breachPanel, "Title", "벽 붕괴 — 세션 종료", 46,
                 TextAnchor.UpperCenter, UiFactory.Danger,
-                new Vector2(0f, 0.66f), Vector2.one, null, new Vector2(0f, -24f));
-            UiFactory.TextButton(_breachPanel, "Restart", "새 벙커로 이주 (재시작)", 38,
-                UiFactory.Danger, () => _callbacks.OnRestart(),
-                new Vector2(0.15f, 0.1f), new Vector2(0.85f, 0.42f), out _);
+                new Vector2(0f, 0.70f), Vector2.one, null, new Vector2(0f, -24f));
+            _breachBody = UiFactory.Label(_breachPanel, "Body", "", 32,
+                TextAnchor.MiddleCenter, UiFactory.TextMain,
+                new Vector2(0.05f, 0.42f), new Vector2(0.95f, 0.68f));
+            UiFactory.TextButton(_breachPanel, "Lobby", "로비로 돌아가기", 38,
+                UiFactory.Danger, () => _callbacks.OnReturnToLobby(),
+                new Vector2(0.15f, 0.08f), new Vector2(0.85f, 0.38f), out _);
             _breachPanel.gameObject.SetActive(false);
 
+            BuildSettingsPanel(root);
             BuildBlockPicker(root);
+        }
+
+        // ---- 설정: 사운드 토글 / 저장 초기화 ----
+
+        void BuildSettingsPanel(Transform root)
+        {
+            _settingsPanel = UiFactory.Panel(root, "Settings",
+                new Vector2(0.10f, 0.30f), new Vector2(0.90f, 0.74f), UiFactory.PanelDark);
+
+            UiFactory.Label(_settingsPanel, "Title", "설정", 44,
+                TextAnchor.UpperCenter, UiFactory.Accent,
+                new Vector2(0f, 0.84f), Vector2.one);
+
+            UiFactory.TextButton(_settingsPanel, "Sound", "", 34,
+                UiFactory.PanelMid, ToggleSound,
+                new Vector2(0.1f, 0.60f), new Vector2(0.9f, 0.78f), out _soundToggleText);
+
+            UiFactory.TextButton(_settingsPanel, "Reset", "저장 초기화", 34,
+                UiFactory.PanelMid, TapResetSave,
+                new Vector2(0.1f, 0.36f), new Vector2(0.9f, 0.54f), out _resetButtonText);
+
+            UiFactory.TextButton(_settingsPanel, "Close", "닫기", 34,
+                UiFactory.AccentDim, CloseSettings,
+                new Vector2(0.3f, 0.08f), new Vector2(0.7f, 0.26f), out _);
+
+            _settingsPanel.gameObject.SetActive(false);
+        }
+
+        void OpenSettings()
+        {
+            _resetArmed = false;
+            RefreshSettingsLabels();
+            _settingsPanel.gameObject.SetActive(true);
+        }
+
+        void CloseSettings()
+        {
+            _settingsPanel.gameObject.SetActive(false);
+        }
+
+        void ToggleSound()
+        {
+            var sound = SoundManager.Instance;
+            if (sound == null) return;
+            sound.SetSoundOn(!sound.SoundOn);
+            RefreshSettingsLabels();
+        }
+
+        /// <summary>저장 초기화는 실수 방지를 위해 두 번 눌러야 실행된다.</summary>
+        void TapResetSave()
+        {
+            if (!_resetArmed)
+            {
+                _resetArmed = true;
+                RefreshSettingsLabels();
+                return;
+            }
+
+            _resetArmed = false;
+            _callbacks.OnResetSave();
+            CloseSettings();
+        }
+
+        void RefreshSettingsLabels()
+        {
+            var sound = SoundManager.Instance;
+            _soundToggleText.text = sound != null && sound.SoundOn ? "사운드  켜짐" : "사운드  꺼짐";
+            _resetButtonText.text = _resetArmed ? "정말 초기화할까요? 한 번 더" : "저장 초기화";
+            _resetButtonText.color = _resetArmed ? UiFactory.Danger : UiFactory.TextMain;
         }
 
         void BuildBlockPicker(Transform root)
@@ -442,9 +545,13 @@ namespace ZBD.View.UI
         {
             _scrapText.text = $"고철  {s.Scrap}";
             _ammoText.text = $"탄약  {s.Ammo}/{s.MaxAmmo}";
+            _coinText.text = $"골드  {NumberFormat.Compact(s.Gold)}   레드코인  {NumberFormat.Compact(s.RedCoins)}";
 
-            bool isDay = s.Phase == Phase.Day;
-            _dayText.text = $"Day {s.Day}  {(isDay ? "낮" : "밤")}";
+            string theme = s.Theme == SessionTheme.Day ? "낮" : "밤";
+            string boss = s.SessionActive && Simulator.IsBossWave(s.Wave) ? " 보스" : "";
+            _dayText.text = s.SessionActive || s.Breached
+                ? $"웨이브 {s.Wave}{boss}  {theme}"
+                : "로비";
 
             _wallText.text = $"벽  {s.WallHp}/{s.MaxWallHp}";
             float hp01 = (float)s.WallHp / s.MaxWallHp;
@@ -454,21 +561,23 @@ namespace ZBD.View.UI
 
             _zombieText.text = s.Zombies > 0 ? $"좀비 {s.Zombies}" : "";
 
-            int phaseLength = isDay ? SimBalance.DayTicks : SimBalance.NightTicks;
-            UiFactory.SetBarFill(_phaseBarFill, (float)s.TickInPhase / phaseLength);
+            float waveProgress = s.WaveSize > 0
+                ? 1f - (float)s.Zombies / s.WaveSize
+                : 0f;
+            UiFactory.SetBarFill(_phaseBarFill, waveProgress);
 
             RefreshUpgrade(in s, UpgradeKind.Attack,
                 $"공격 데미지  Lv{s.AttackLevel}\n{s.AttackPower}/발");
             RefreshUpgrade(in s, UpgradeKind.Wall,
                 $"벙커 체력  Lv{s.WallLevel}\n최대 {s.MaxWallHp}");
             RefreshUpgrade(in s, UpgradeKind.Armor,
-                $"방어력  Lv{s.ArmorLevel}\n받는 피해 -{s.Armor}");
+                $"방어력  Lv{s.ArmorLevel}\n받는 피해 -{s.ArmorPercent}%");
             RefreshUpgrade(in s, UpgradeKind.Regen,
                 $"체력 재생  Lv{s.RegenLevel}\n{TicksToSeconds(SimBalance.WallRegenInterval)}초마다 +{s.WallRegen}");
             RefreshUpgrade(in s, UpgradeKind.Tick,
-                $"자동 실행 틱  Lv{s.TickLevel}\n{TicksToSeconds(s.AutoInterval)}초마다 실행");
+                $"자동 실행 속도  Lv{s.TickLevel}\n{TicksToSeconds(s.AutoInterval)}초마다 실행");
             RefreshUpgrade(in s, UpgradeKind.AttackSpeed,
-                $"공격 속도  Lv{s.AttackSpeedLevel}\n{TicksToSeconds(s.AttackInterval)}초마다 발사");
+                $"공격 속도  Lv{s.AttackSpeedLevel}\n초당 {s.AttackRate / 10f:0.#}발");
             RefreshUpgrade(in s, UpgradeKind.Crit,
                 $"치명타 확률  Lv{s.CritLevel}\n{s.CritChance}%");
             RefreshUpgrade(in s, UpgradeKind.CritDamage,
@@ -488,8 +597,18 @@ namespace ZBD.View.UI
             }
 
             _breachPanel.gameObject.SetActive(s.Breached);
-            // 재시작처럼 시뮬레이션 시간이 되감긴 경우에만 실패 누적을 새로 센다.
-            if (s.TotalTicks < _lastState.TotalTicks) ResetFailCounts();
+            _lobbyPanel.gameObject.SetActive(!s.SessionActive && !s.Breached);
+            if (s.Breached)
+            {
+                _breachTitle.text = $"벽 붕괴 — 웨이브 {s.Wave}에서 세션 종료";
+                int gold = s.Wave * SimBalance.GoldPerWaveOnDeath;
+                int red = s.Wave / SimBalance.WavesPerRedCoinOnDeath;
+                _breachBody.text = red > 0
+                    ? $"강화 레벨이 초기화되었습니다\n골드 +{gold} · 레드코인 +{red}"
+                    : $"강화 레벨이 초기화되었습니다\n골드 +{gold}";
+            }
+            // 새 세션이 시작되면 슬롯 실패 누적을 새로 센다.
+            if (!_lastState.SessionActive && s.SessionActive) ResetFailCounts();
             _lastState = s;
             ApplySlotColors(in _lastState);
         }
@@ -532,8 +651,8 @@ namespace ZBD.View.UI
 
             int len = _slotButtons.Length;
             // 하이라이트 = "방금 실행된" 슬롯 (커서는 실행 직후 다음 칸을 가리키므로 한 칸 뒤).
-            // 페이즈 시작 직후 아직 아무것도 실행되지 않았으면 켜지 않는다.
-            int current = s.TickInPhase >= s.AutoInterval
+            // 세션 시작 직후 아직 아무것도 실행되지 않았으면 켜지 않는다.
+            int current = s.SessionActive && s.SessionTicks >= s.AutoInterval
                 ? (s.SlotCursor - 1 + len) % len
                 : -1;
             if (_failedSlot >= 0 && _failedSlot != current) _failedSlot = -1;
@@ -594,7 +713,7 @@ namespace ZBD.View.UI
             {
                 case SimCommandType.BuyAttack: return "공격UP";
                 case SimCommandType.BuyWall: return "체력UP";
-                case SimCommandType.BuyTick: return "틱UP";
+                case SimCommandType.BuyTick: return "실행UP";
                 case SimCommandType.BuyAttackSpeed: return "공속UP";
                 case SimCommandType.BuyCrit: return "치확UP";
                 case SimCommandType.BuyCritDamage: return "치뎀UP";

@@ -2,7 +2,8 @@ using System;
 
 namespace ZBD.Sim
 {
-    public enum Phase { Day, Night }
+    /// <summary>세션 전체에 고정되는 배경·규칙 테마.</summary>
+    public enum SessionTheme { Day, Night }
 
     public enum SimMode { Online, Offline }
 
@@ -13,20 +14,47 @@ namespace ZBD.Sim
     [Serializable]
     public struct BunkerState
     {
+        /// <summary>V4 이하 세이브 마이그레이션용 레거시 날짜 값.</summary>
         public int Day;
-        public Phase Phase;
+
+        /// <summary>선택한 세션 테마. 기존 필드명을 유지해 구세이브와 호환한다.</summary>
+        public SessionTheme Phase;
+
+        /// <summary>세션 코드가 사용하는 테마 이름. 저장은 레거시 `Phase` 필드에 기록한다.</summary>
+        public SessionTheme Theme
+        {
+            get => Phase;
+            set => Phase = value;
+        }
+
+        /// <summary>현재 웨이브가 시작된 뒤 흐른 틱. 기존 필드명을 유지해 구세이브와 호환한다.</summary>
         public int TickInPhase;
         public long TotalTicks;
+        public long SessionTicks;
+
+        public bool SessionActive;
+        public int Wave;
+        public int WaveSize;
 
         public int Scrap;
         public int Ammo;
         public int WallHp;
         public int Zombies;
 
+        /// <summary>메타 화폐 (기본). 벽 붕괴 시 도달 웨이브에 비례해 획득하며 사망해도 유지된다.</summary>
+        public int Gold;
+
+        /// <summary>메타 화폐 (희귀). 벽 붕괴 시 도달 웨이브 10마다 1개 — 사망해도 유지된다.</summary>
+        public int RedCoins;
+
+        /// <summary>직전 세션이 벽 붕괴로 종료되어 결과 화면을 표시해야 하는지 여부.</summary>
         public bool Breached;
 
         /// <summary>맨 앞 좀비의 남은 HP. 0이면 아직 데미지를 받지 않은 것 (온전한 HP).</summary>
         public int FrontZombieHp;
+
+        /// <summary>자동 공격 충전량. 틱마다 AttackRate씩 차고 임계값에 닿으면 발사.</summary>
+        public int AttackCharge;
 
         // 업그레이드 레벨
         public int AttackLevel;
@@ -55,8 +83,9 @@ namespace ZBD.Sim
         /// <summary>업그레이드 반영된 벽 최대 HP.</summary>
         public int MaxWallHp => SimBalance.MaxWallHp + WallLevel * SimBalance.WallHpPerLevel;
 
-        /// <summary>방어력 — 좀비 공격 1회당 받는 피해 감소량 (최소 피해 1은 남는다).</summary>
-        public int Armor => ArmorLevel * SimBalance.ArmorPerLevel;
+        /// <summary>방어력 — 좀비 공격 피해 감소율 (%). 상한 있음, 최소 피해 1은 남는다.</summary>
+        public int ArmorPercent =>
+            Math.Min(SimBalance.ArmorPercentCap, ArmorLevel * SimBalance.ArmorPercentPerLevel);
 
         /// <summary>체력 재생 1회당 회복량 (Lv0 = 재생 없음).</summary>
         public int WallRegen => RegenLevel * SimBalance.WallRegenPerLevel;
@@ -66,10 +95,10 @@ namespace ZBD.Sim
             Math.Max(SimBalance.MinAutoInterval,
                 SimBalance.CommandInterval - TickLevel * SimBalance.AutoTicksPerLevel);
 
-        /// <summary>자동 공격 간격 (틱). 공격 속도 업그레이드로 단축, 하한 있음.</summary>
-        public int AttackInterval =>
-            Math.Max(SimBalance.MinAttackInterval,
-                SimBalance.BaseAttackInterval - AttackSpeedLevel * SimBalance.AttackSpeedTicksPerLevel);
+        /// <summary>자동 공격 충전 속도 (초당 0.1발 단위). 레벨당 선형 증가, 상한 있음.</summary>
+        public int AttackRate =>
+            Math.Min(SimBalance.MaxAttackRate,
+                SimBalance.BaseAttackRate + AttackSpeedLevel * SimBalance.AttackRatePerLevel);
 
         /// <summary>치명타 확률 (%). 상한 있음.</summary>
         public int CritChance =>
@@ -82,24 +111,33 @@ namespace ZBD.Sim
         /// <summary>수동 수집(탭) 1회 획득 고철 — 직접 탭과 Tap 블록이 공유.</summary>
         public int TapGain => SimBalance.TapScrapGain + ScrapLevel * SimBalance.TapScrapPerLevel;
 
-        /// <summary>탄약 수집 1회당 획득량.</summary>
-        public int AmmoPerGather => SimBalance.AmmoGatherBase + AmmoLevel;
+        /// <summary>탄약 배달 1회당 획득량. 상한 있음 — 최대 소모 속도와 맞춘 천장.</summary>
+        public int AmmoPerGather =>
+            Math.Min(SimBalance.MaxAmmoPerGather,
+                SimBalance.AmmoGatherBase + AmmoLevel * SimBalance.AmmoGatherPerLevel);
 
-        /// <summary>탄약 보유 상한. 수집이 이 이상으로는 채우지 않는다.</summary>
-        public int MaxAmmo => SimBalance.BaseAmmoCap + AmmoCapLevel * SimBalance.AmmoCapPerLevel;
+        /// <summary>탄약 보유 상한. 배달이 이 이상으로는 채우지 않는다. 상한 있음.</summary>
+        public int MaxAmmo =>
+            Math.Min(SimBalance.MaxAmmoCap,
+                SimBalance.BaseAmmoCap + AmmoCapLevel * SimBalance.AmmoCapPerLevel);
 
-        /// <summary>현재 날짜 기준 좀비 개체 HP. 날짜가 갈수록 단계적으로 강해진다.</summary>
+        /// <summary>현재 웨이브 기준 좀비 개체 HP. 웨이브가 갈수록 단계적으로 강해진다.</summary>
         public int CurrentZombieHp =>
-            SimBalance.ZombieBaseHp + (Day - 1) / SimBalance.ZombieHpPerDays;
+            SimBalance.ZombieBaseHp
+            + Math.Max(0, Wave - 1) / SimBalance.ZombieHpPerWaves;
 
         public static BunkerState NewGame(uint seed)
         {
             return new BunkerState
             {
                 Day = 1,
-                Phase = Phase.Day,
+                Phase = SessionTheme.Day,
                 TickInPhase = 0,
                 TotalTicks = 0,
+                SessionTicks = 0,
+                SessionActive = false,
+                Wave = 0,
+                WaveSize = 0,
                 Scrap = 10,
                 Ammo = 6,
                 WallHp = SimBalance.MaxWallHp,

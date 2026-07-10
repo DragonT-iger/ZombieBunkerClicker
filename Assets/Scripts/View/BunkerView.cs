@@ -14,8 +14,8 @@ namespace ZBD.View
         /// <summary>방벽 링 반지름 — 좀비가 멈추는 거리.</summary>
         public const float WallRadius = 1.4f;
 
-        const float HpBarWidth = 2.4f;
-        const float HpBarY = 2.0f;
+        const float HpBarWidth = 1.6f;
+        const float HpBarY = 1.7f;
 
         SpriteRenderer _wall;
         SpriteRenderer _window;
@@ -26,12 +26,14 @@ namespace ZBD.View
         SpriteRenderer _hpFill;
 
         DamagePopups _popups;
+        DamagePopups _ammoPopups; // 탄약 배달 도착 표시
 
         public static BunkerView Create()
         {
             var go = new GameObject("BunkerView");
             var view = go.AddComponent<BunkerView>();
             view._popups = new DamagePopups(go.transform, new Color(1f, 0.35f, 0.3f));
+            view._ammoPopups = new DamagePopups(go.transform, new Color(0.45f, 0.85f, 1f));
             view.Build();
             return view;
         }
@@ -61,12 +63,12 @@ namespace ZBD.View
             _wall.transform.localScale = new Vector3(scale, scale, 1f);
             _wallBaseColor = _wall.color;
 
-            // 벽 HP 바 (월드, 벙커 위 — 자체발광이라 앰비언트 미적용)
+            // 벽 HP 바 (월드, 벙커 위 — 자체발광이라 앰비언트 미적용, 좀비(20)보다 위에 그린다)
             NewSprite("HpBarBack", SpriteFactory.Rect(2, 2, new Color(0f, 0f, 0f, 0.6f), 0f, 7),
-                new Vector3(Center.x, Center.y + HpBarY, -0.3f), 14)
-                .transform.localScale = new Vector3(HpBarWidth / 0.2f + 0.4f, 1.4f, 1f);
+                new Vector3(Center.x, Center.y + HpBarY, -0.3f), 30)
+                .transform.localScale = new Vector3(HpBarWidth / 0.2f + 0.3f, 1.0f, 1f);
             _hpFill = NewSprite("HpBarFill", SpriteFactory.Rect(2, 2, Color.white, 0f, 8),
-                new Vector3(Center.x, Center.y + HpBarY, -0.35f), 15);
+                new Vector3(Center.x, Center.y + HpBarY, -0.35f), 31);
 
             _tinted = new[] { body, roof, hatch, _wall };
             _baseColors = new Color[_tinted.Length];
@@ -100,7 +102,7 @@ namespace ZBD.View
 
             // 벽 HP 바: 좌측 기준으로 채움
             float fillW = HpBarWidth * hp01;
-            _hpFill.transform.localScale = new Vector3(Mathf.Max(0.01f, fillW / 0.2f), 1f, 1f);
+            _hpFill.transform.localScale = new Vector3(Mathf.Max(0.01f, fillW / 0.2f), 0.7f, 1f);
             _hpFill.transform.position = new Vector3(
                 Center.x - HpBarWidth * 0.5f + fillW * 0.5f, Center.y + HpBarY, -0.35f);
             _hpFill.color = hp01 > 0.35f
@@ -113,6 +115,7 @@ namespace ZBD.View
             _window.color = w;
 
             _popups.Animate(Time.deltaTime);
+            _ammoPopups.Animate(Time.deltaTime);
         }
 
         /// <summary>벽이 받은 피해를 방벽 근처에 띄운다 (위로 떠오르며 페이드).</summary>
@@ -121,6 +124,13 @@ namespace ZBD.View
             float angle = Random.value * Mathf.PI * 2f;
             Vector2 pos = Center + new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * (WallRadius + 0.2f);
             _popups.Show(new Vector3(pos.x, pos.y, -0.7f), $"-{NumberFormat.Compact(amount)}");
+        }
+
+        /// <summary>탄약 배달 도착을 벙커 위에 띄운다 (위로 떠오르며 페이드).</summary>
+        public void ShowAmmoDelivery(int amount)
+        {
+            _ammoPopups.Show(new Vector3(Center.x, Center.y + 0.7f, -0.7f),
+                $"+{NumberFormat.Compact(amount)} 탄약");
         }
     }
 }

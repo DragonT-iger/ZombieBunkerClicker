@@ -20,7 +20,7 @@ namespace ZBD.Core
     public static class SaveSystem
     {
         /// <summary>포맷이 호환 불가능하게 바뀔 때 올린다. 구버전 세이브는 Migrate가 끌어올린다.</summary>
-        const int SaveVersion = 4;
+        const int SaveVersion = 5;
 
         static string SavePath => Path.Combine(Application.persistentDataPath, "save.json");
 
@@ -40,6 +40,19 @@ namespace ZBD.Core
             catch (Exception e)
             {
                 Debug.LogError($"[SaveSystem] 저장 실패: {e}");
+            }
+        }
+
+        /// <summary>세이브 파일 삭제 (설정의 "저장 초기화").</summary>
+        public static void Delete()
+        {
+            try
+            {
+                if (File.Exists(SavePath)) File.Delete(SavePath);
+            }
+            catch (Exception e)
+            {
+                Debug.LogError($"[SaveSystem] 삭제 실패: {e}");
             }
         }
 
@@ -84,6 +97,7 @@ namespace ZBD.Core
             if (data.Version < 2) MigrateV1ToV2(data);
             if (data.Version < 3) MigrateV2ToV3(data);
             if (data.Version < 4) MigrateV3ToV4(data);
+            if (data.Version < 5) MigrateV4ToV5(data);
         }
 
         /// <summary>현재 밸런스 기준 기본값을 보정한다. 기존 V4 세이브도 새 기본 슬롯 수를 받는다.</summary>
@@ -127,6 +141,24 @@ namespace ZBD.Core
             data.State.SlotCapacity =
                 Math.Max(SimBalance.BaseSlotCapacity, data.Slots.Length);
             data.Version = 4;
+        }
+
+        /// <summary>
+        /// V4 → V5: 자동 순환 낮/밤을 로비 + 고정 테마 세션 구조로 교체한다.
+        /// 기존 성장과 매크로는 보존하고 진행 중이던 시간대는 다음 세션의 기본 테마로 남긴다.
+        /// </summary>
+        static void MigrateV4ToV5(SaveData data)
+        {
+            data.State.SessionActive = false;
+            data.State.Breached = false;
+            data.State.Wave = 0;
+            data.State.WaveSize = 0;
+            data.State.TickInPhase = 0;
+            data.State.SessionTicks = 0;
+            data.State.Zombies = 0;
+            data.State.FrontZombieHp = 0;
+            data.State.WallHp = data.State.MaxWallHp;
+            data.Version = 5;
         }
 
         public static RoutineConfig ToRoutine(SaveData data)

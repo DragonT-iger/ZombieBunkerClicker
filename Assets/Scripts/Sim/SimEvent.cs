@@ -2,27 +2,29 @@ namespace ZBD.Sim
 {
     public enum SimEventType
     {
-        DayStarted,
-        NightStarted,
+        SessionStarted,
         WaveSpawned,
+        WaveCleared,
         WallDamaged, // Value = 받은 피해량
-        WallBreached,
-        OfflineBreachPenalty,
-        DawnSurvived,
+        SessionEnded, // Value = 종료된 웨이브
         BunkerFired, // Value = 가한 데미지 (치명타 반영)
+        MacroExecuted, // Value = 실행한 슬롯 인덱스
         MacroFailed, // Value = 실패한 슬롯 인덱스
+        AmmoDelivered, // Value = 배달된 탄약량 (상한에 잘린 실제 획득량)
+        GoldEarned, // Value = 사망 보상으로 획득한 골드
+        RedCoinsEarned, // Value = 사망 보상으로 획득한 레드코인 (0이면 발행 안 함)
     }
 
     public readonly struct SimEvent
     {
         public readonly SimEventType Type;
-        public readonly int Day;
+        public readonly int Wave;
         public readonly int Value;
 
-        public SimEvent(SimEventType type, int day, int value)
+        public SimEvent(SimEventType type, int wave, int value)
         {
             Type = type;
-            Day = day;
+            Wave = wave;
             Value = value;
         }
     }

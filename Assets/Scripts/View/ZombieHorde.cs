@@ -7,7 +7,7 @@ namespace ZBD.View
     /// <summary>
     /// 좀비 떼 비주얼 (탑다운). 시뮬의 좀비 수(state.Zombies)에 맞춰 개체를 스폰/제거하고,
     /// 사방(랜덤 각도)에서 중앙 벙커를 향해 걸어와 방벽 링 앞에서 공격 모션을 반복한다.
-    /// 좀비는 밤에만 존재한다 — 시뮬이 밤 시작에 스폰, 새벽에 0으로 만들며 뷰는 그걸 따라간다.
+    /// 좀비는 세션 중에만 존재한다 — 시뮬이 웨이브마다 스폰하고 세션 종료 시 0으로 만들며 뷰는 그걸 따라간다.
     /// </summary>
     public sealed class ZombieHorde : MonoBehaviour
     {
@@ -63,23 +63,16 @@ namespace ZBD.View
 
         /// <summary>
         /// 자동 공격 연출: 벙커에서 방벽 근처 좀비에게 빔을 쏘고,
-        /// 가한 데미지를 대상 위에 축약 표기(10a, 10b…)로 띄운다. 틱 이벤트로 호출.
+        /// 이번 프레임의 발사별 데미지를 각각 축약 표기(10a, 10b…)로 띄운다.
+        /// 겹치지 않게 살짝 흩뿌린다. 틱 이벤트로 호출.
         /// </summary>
-        public void ShowAttack(int damage)
+        public void ShowAttack(IReadOnlyList<int> damages)
         {
-            if (_active.Count == 0) return;
+            if (_active.Count == 0 || damages.Count == 0) return;
 
-            // 가장 가까운(방벽에 붙은) 개체 우선
+            // 가장 가까운(방벽에 붙은) 개체 우선 — 시뮬의 "맨 앞 좀비"에 해당
             Vector2 center = BunkerView.Center;
-            Transform target = _active[0].Transform;
-            float best = float.MaxValue;
-            for (int i = 0; i < _active.Count; i++)
-            {
-                float d = Vector2.SqrMagnitude((Vector2)_active[i].Transform.position - center);
-                if (d < best) { best = d; target = _active[i].Transform; }
-            }
-
-            Vector2 to = target.position;
+            Vector2 to = _active[ClosestActiveIndex()].Transform.position;
             Vector2 mid = (center + to) * 0.5f;
             float dist = Vector2.Distance(center, to);
             float angle = Mathf.Atan2(to.y - center.y, to.x - center.x) * Mathf.Rad2Deg;
@@ -94,20 +87,39 @@ namespace ZBD.View
             _beam.gameObject.SetActive(true);
             _beamTimer = BeamSeconds;
 
-            if (damage > 0)
+            for (int i = 0; i < damages.Count; i++)
             {
-                _damagePopups.Show(new Vector3(to.x, to.y + 0.4f, -0.7f),
-                    NumberFormat.Compact(damage));
+                if (damages[i] <= 0) continue;
+                float jx = (Random.value - 0.5f) * 0.7f;
+                float jy = Random.value * 0.35f;
+                _damagePopups.Show(new Vector3(to.x + jx, to.y + 0.4f + jy, -0.7f),
+                    NumberFormat.Compact(damages[i]));
             }
         }
 
-        /// <summary>시뮬 좀비 수와 화면 개체 수를 맞춘다. 틱 후 호출.</summary>
-        public void Sync(int simCount)
+        /// <summary>시뮬 좀비 수와 화면 개체 수를 맞춘다. 틱 후 호출.
+        /// 보스 웨이브 중 새로 나타나는 개체는 보스 비주얼로 스폰한다.</summary>
+        public void Sync(int simCount, bool bossWave)
         {
             int target = Mathf.Min(simCount, MaxVisible);
 
-            while (_active.Count < target) Spawn();
-            while (_active.Count > target) Kill(_active.Count - 1);
+            while (_active.Count < target) Spawn(bossWave);
+            // 시뮬은 맨 앞 좀비부터 죽이므로, 뷰도 빔이 겨냥한 가장 가까운 개체를 제거한다.
+            while (_active.Count > target) Kill(ClosestActiveIndex());
+        }
+
+        /// <summary>벙커 중심에 가장 가까운 활성 개체 인덱스 (빔 타겟·사망 연출 공용).</summary>
+        int ClosestActiveIndex()
+        {
+            Vector2 center = BunkerView.Center;
+            int closest = 0;
+            float best = float.MaxValue;
+            for (int i = 0; i < _active.Count; i++)
+            {
+                float d = Vector2.SqrMagnitude((Vector2)_active[i].Transform.position - center);
+                if (d < best) { best = d; closest = i; }
+            }
+            return closest;
         }
 
         /// <summary>매 프레임 연출: 접근, 공격 들이받기, 사망 페이드.</summary>
@@ -171,7 +183,7 @@ namespace ZBD.View
             }
         }
 
-        void Spawn()
+        void Spawn(bool boss)
         {
             ZombieVisual z = _pool.Count > 0 ? _pool.Pop() : NewVisual();
 
@@ -185,6 +197,11 @@ namespace ZBD.View
             z.StopRadius = BunkerView.WallRadius + 0.35f + Random.value * 0.5f;
             z.BobPhase = Random.value * 10f;
             z.DieTimer = 0f;
+
+            // 보스는 대형 + 붉은 기 — 풀 재사용 대비 매 스폰마다 리셋
+            float scale = boss ? 2.2f : 1f;
+            z.Transform.localScale = new Vector3(scale, scale, 1f);
+            z.BaseColor = boss ? new Color(1f, 0.72f, 0.72f) : Color.white;
 
             z.Transform.position = new Vector3(spawnPos.x, spawnPos.y, -0.5f);
             // 스프라이트는 왼쪽(-X)을 보고 그려져 있음 → 진행 방향으로 회전
