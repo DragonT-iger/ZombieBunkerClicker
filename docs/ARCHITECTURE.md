@@ -81,16 +81,22 @@ Assets/Scripts/
   배경은 [DayNightSky.shader](../Assets/Shaders/DayNightSky.shader) (URP, 지면 그라데이션 블렌딩).
   스프라이트들은 `Ambient` 색을 곱해 함께 어두워진다.
 - **뷰 (로직 없음, 상태를 읽어 표현만)**:
-  - [BunkerView.cs](../Assets/Scripts/View/BunkerView.cs) — 중앙 벙커, 방벽 링(HP에 따라 붉어지고 투명해짐),
-    벙커 위 벽 HP 바(월드), 받는 피해 숫자 팝업(`ShowDamage`), 밤 불빛
+  - [BunkerView.cs](../Assets/Scripts/View/BunkerView.cs) — 잔디 지면·수풀 데코(시드 고정 산포),
+    중앙 벙커(콘크리트 타일), 방벽 크레이트 바리케이드 링(HP에 따라 붉어지고 투명해짐),
+    벙커 위 벽 HP 바(월드), 밤 불빛
   - [ZombieHorde.cs](../Assets/Scripts/View/ZombieHorde.cs) — `state.Zombies` 수에 맞춰 풀링 스폰/제거.
     사방 랜덤 각도에서 중앙으로 접근, 방벽 도달 시 정지(피해 연출은 팝업이 담당),
     사망 페이드, 자동 공격 빔 + 발사별 데미지 팝업(`ShowAttack(damages)` — 프레임 내 발사를 합치지 않고
-    각각 띄우며 겹침 방지로 살짝 흩뿌린다)
+    각각 띄우며 겹침 방지로 살짝 흩뿌린다),
+    벽 피해 팝업(`ShowWallDamage(total)` — 시뮬의 틱당 합산 피해를 방벽에 도달한 좀비 개체별로 나눠
+    각자 머리 위에 띄운다)
   - [DamagePopups.cs](../Assets/Scripts/View/DamagePopups.cs) — 월드 숫자 팝업 풀(TextMesh, 떠오르며 페이드).
     벽 피해(빨강)와 공격 데미지(노랑)가 색만 달리해 공유. 숫자는 NumberFormat 축약 표기.
-  - [SpriteFactory.cs](../Assets/Scripts/View/SpriteFactory.cs) — 코드 생성 픽셀 스프라이트.
-    실제 아트 도입 시 이 팩토리 호출부만 교체하면 된다.
+  - [ArtLibrary.cs](../Assets/Scripts/View/ArtLibrary.cs) — `Assets/Resources/Art/` 스프라이트 로더.
+    아트는 Kenney "Top-down Shooter" 팩(CC0, 라이선스 파일 동봉) 기반이며,
+    임포트 설정(PPU 64, FullRect)은 [ArtImportSettings.cs](../Assets/Editor/ArtImportSettings.cs)가 강제한다.
+  - [SpriteFactory.cs](../Assets/Scripts/View/SpriteFactory.cs) — 런타임 단색 스프라이트(빔·HP 바·불빛 등
+    플랫 요소 전용). 그림 있는 스프라이트는 ArtLibrary로 로드한다.
   - [SoundManager.cs](../Assets/Scripts/View/SoundManager.cs) — 효과음 (발사/피격/탄약 배달/붕괴/구매).
     외부 에셋 없이 파형을 코드로 생성. 온/오프는 PlayerPrefs에 저장 (세이브 초기화와 무관).
     GameLoop이 틱 이벤트 집계에 맞춰 재생을 호출한다.

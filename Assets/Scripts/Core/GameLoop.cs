@@ -203,7 +203,7 @@ namespace ZBD.Core
                     }
                     if (_events.WallDamage > 0)
                     {
-                        _bunkerView.ShowDamage(_events.WallDamage);
+                        _horde.ShowWallDamage(_events.WallDamage);
                         _sound.PlayWallHit();
                     }
                     if (_events.AmmoDelivered > 0)

@@ -5,7 +5,7 @@ namespace ZBD.View
 {
     /// <summary>
     /// 월드 공간 숫자 팝업 풀 (위로 떠오르며 페이드아웃).
-    /// 벽 피해(BunkerView)와 공격 데미지(ZombieHorde)가 색만 달리해 공유한다.
+    /// 공격 데미지·벽 피해(ZombieHorde)와 탄약 배달(BunkerView)이 색만 달리해 공유한다.
     /// 소유자가 매 프레임 Animate(dt)를 호출해야 한다.
     /// </summary>
     public sealed class DamagePopups

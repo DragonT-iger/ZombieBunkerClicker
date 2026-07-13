@@ -37,17 +37,20 @@ namespace ZBD.View
         float _beamTimer;
         const float BeamSeconds = 0.18f;
 
-        DamagePopups _damagePopups; // 공격 데미지 숫자 (a/b/c 축약 표기)
+        DamagePopups _damagePopups;     // 공격 데미지 숫자 (a/b/c 축약 표기)
+        DamagePopups _wallHitPopups;    // 벽 피해 숫자 — 방벽에 도달한 좀비 개체별로 띄운다
+        readonly List<ZombieVisual> _attackers = new List<ZombieVisual>(); // ShowWallDamage 재사용 버퍼
 
         public static ZombieHorde Create()
         {
             var go = new GameObject("ZombieHorde");
             var horde = go.AddComponent<ZombieHorde>();
+            // Kenney 팩 좀비 — hold(양팔 앞으로)가 주 포즈, stand는 가끔 섞이는 변형
             horde._variants = new[]
             {
-                SpriteFactory.Zombie(0),
-                SpriteFactory.Zombie(1),
-                SpriteFactory.Zombie(2),
+                ArtLibrary.Load("zombie_hold"),
+                ArtLibrary.Load("zombie_hold"),
+                ArtLibrary.Load("zombie_stand"),
             };
             var beamGo = new GameObject("AttackBeam");
             beamGo.transform.SetParent(go.transform, false);
@@ -57,6 +60,7 @@ namespace ZBD.View
             beamGo.SetActive(false);
 
             horde._damagePopups = new DamagePopups(go.transform, new Color(1f, 0.9f, 0.45f));
+            horde._wallHitPopups = new DamagePopups(go.transform, new Color(1f, 0.35f, 0.3f));
 
             return horde;
         }
@@ -94,6 +98,47 @@ namespace ZBD.View
                 float jy = Random.value * 0.35f;
                 _damagePopups.Show(new Vector3(to.x + jx, to.y + 0.4f + jy, -0.7f),
                     NumberFormat.Compact(damages[i]));
+            }
+        }
+
+        /// <summary>
+        /// 벽이 받은 피해를 방벽에 도달한 좀비 개체별로 나눠 각자 머리 위에 띄운다.
+        /// 시뮬은 틱당 합산 피해 하나만 주므로 뷰에서 분배한다 (피해 &lt; 개체 수면 일부만 1씩).
+        /// 아직 도달한 개체가 없으면 방벽 위 한 곳에 합산 표기. 틱 이벤트로 호출.
+        /// </summary>
+        public void ShowWallDamage(int total)
+        {
+            if (total <= 0) return;
+
+            Vector2 center = BunkerView.Center;
+            _attackers.Clear();
+            for (int i = 0; i < _active.Count; i++)
+            {
+                var z = _active[i];
+                float dist = Vector2.Distance(z.Transform.position, center);
+                if (dist <= z.StopRadius + 0.1f) _attackers.Add(z);
+            }
+
+            if (_attackers.Count == 0)
+            {
+                float angle = Random.value * Mathf.PI * 2f;
+                Vector2 pos = center + new Vector2(Mathf.Cos(angle), Mathf.Sin(angle))
+                    * (BunkerView.WallRadius + 0.2f);
+                _wallHitPopups.Show(new Vector3(pos.x, pos.y, -0.7f),
+                    "-" + NumberFormat.Compact(total));
+                return;
+            }
+
+            int count = Mathf.Min(_attackers.Count, total);
+            int share = total / count;
+            int remainder = total % count;
+            for (int i = 0; i < count; i++)
+            {
+                int amount = share + (i < remainder ? 1 : 0);
+                Vector3 at = _attackers[i].Transform.position;
+                float jx = (Random.value - 0.5f) * 0.3f;
+                _wallHitPopups.Show(new Vector3(at.x + jx, at.y + 0.45f, -0.7f),
+                    "-" + NumberFormat.Compact(amount));
             }
         }
 
@@ -152,6 +197,7 @@ namespace ZBD.View
             }
 
             _damagePopups.Animate(dt);
+            _wallHitPopups.Animate(dt);
 
             if (_beamTimer > 0f)
             {
@@ -204,9 +250,9 @@ namespace ZBD.View
             z.BaseColor = boss ? new Color(1f, 0.72f, 0.72f) : Color.white;
 
             z.Transform.position = new Vector3(spawnPos.x, spawnPos.y, -0.5f);
-            // 스프라이트는 왼쪽(-X)을 보고 그려져 있음 → 진행 방향으로 회전
+            // Kenney 스프라이트는 오른쪽(+X)을 보고 그려져 있음 → 진행 방향으로 회전
             float facing = Mathf.Atan2(z.Direction.y, z.Direction.x) * Mathf.Rad2Deg;
-            z.Transform.rotation = Quaternion.Euler(0f, 0f, facing + 180f);
+            z.Transform.rotation = Quaternion.Euler(0f, 0f, facing);
             z.Transform.gameObject.SetActive(true);
             z.Renderer.sprite = _variants[Random.Range(0, _variants.Length)];
             z.Renderer.color = z.BaseColor;
