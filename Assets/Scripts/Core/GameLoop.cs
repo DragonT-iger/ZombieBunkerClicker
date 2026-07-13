@@ -77,12 +77,7 @@ namespace ZBD.Core
 
             _hud = GameHud.Create(new HudCallbacks
             {
-                OnTapCollect = () =>
-                {
-                    if (!_state.SessionActive) return;
-                    _state.Scrap += _state.TapGain;
-                    _hud.Refresh(in _state);
-                },
+                OnTapCollect = TapCollect,
                 OnUpgrade = kind =>
                 {
                     if (!Upgrades.TryBuy(ref _state, kind)) return;
@@ -151,6 +146,13 @@ namespace ZBD.Core
             return report.BuildLines(Math.Min(elapsed, SimBalance.OfflineCapSeconds));
         }
 
+        void TapCollect()
+        {
+            if (!_state.SessionActive) return;
+            _state.Scrap += _state.TapGain;
+            _hud.Refresh(in _state);
+        }
+
         void ReturnToLobby()
         {
             _state = Simulator.ReturnToLobby(_state);
@@ -174,6 +176,11 @@ namespace ZBD.Core
 
         void Update()
         {
+#if UNITY_EDITOR
+            // 에디터 전용: 탭 대신 Space 키로도 수동 수집
+            var keyboard = UnityEngine.InputSystem.Keyboard.current;
+            if (keyboard != null && keyboard.spaceKey.wasPressedThisFrame) TapCollect();
+#endif
             if (_state.SessionActive)
             {
                 _accumulator += Time.deltaTime * _speed;

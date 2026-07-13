@@ -241,7 +241,7 @@ namespace ZBD.Sim
             return s;
         }
 
-        /// <summary>사망 시 일반 강화 레벨을 전부 초기화한다. 코인·매크로 구성은 유지.</summary>
+        /// <summary>사망 시 일반 강화 레벨과 고철·탄약을 전부 초기화한다. 코인·매크로 구성은 유지.</summary>
         static void ResetUpgradesOnDeath(ref BunkerState s)
         {
             s.AttackLevel = 0;
@@ -256,7 +256,8 @@ namespace ZBD.Sim
             s.ArmorLevel = 0;
             s.RegenLevel = 0;
             s.AttackCharge = 0;
-            s.Ammo = Math.Min(s.Ammo, s.MaxAmmo); // 상한이 줄었으면 넘치는 탄약은 잘라낸다
+            s.Scrap = SimBalance.StartingScrap;
+            s.Ammo = s.MaxAmmo; // 강화 초기화 후 기본 상한(20/20)으로 가득 채워 시작
         }
 
         /// <summary>웨이브 전환: 고정 주기 — 일찍 다 잡아도 앞당겨지지 않는다 (세션 경제가 페이스에 좌우되지 않게).

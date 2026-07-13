@@ -272,7 +272,8 @@ namespace ZBD.Sim.Tests
         {
             var s = NewSession(3);
             s.WallHp = 1;
-            s.Ammo = 500; // 상한(초기화 후 20)보다 크게 — 잘리는지도 확인
+            s.Ammo = 500;
+            s.Scrap = 777;
             s.Zombies = 10;
             s.Wave = 25;
             s.AttackLevel = 5;
@@ -294,7 +295,9 @@ namespace ZBD.Sim.Tests
             Assert.AreEqual(0, s.WallLevel);
             Assert.AreEqual(0, s.ArmorLevel);
             Assert.AreEqual(0, s.AmmoCapLevel);
-            Assert.LessOrEqual(s.Ammo, s.MaxAmmo, "탄약은 초기화된 상한을 넘지 않아야 함");
+            Assert.AreEqual(SimBalance.StartingScrap, s.Scrap, "사망 시 고철은 시작값으로 초기화돼야 함");
+            Assert.AreEqual(SimBalance.BaseAmmoCap, s.Ammo, "사망 시 탄약은 기본 상한 가득(20/20)으로 초기화돼야 함");
+            Assert.AreEqual(SimBalance.BaseAmmoCap, s.MaxAmmo);
         }
 
         [Test]

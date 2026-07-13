@@ -32,6 +32,9 @@ namespace ZBD.Sim
         public const int WallRegenInterval = 100; // 틱 (10초)
         public const int WallRegenPerLevel = 1;
 
+        /// <summary>새 게임·사망 리셋 시 시작 고철.</summary>
+        public const int StartingScrap = 10;
+
         /// <summary>수동 수집(화면 탭) 1회 획득 고철 — 직접 탭과 Tap 블록이 공유.</summary>
         public const int TapScrapGain = 2;
         public const int TapScrapPerLevel = 1; // 고철 수집 업그레이드 Lv당 +
