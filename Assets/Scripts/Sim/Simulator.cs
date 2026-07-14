@@ -10,9 +10,25 @@ namespace ZBD.Sim
     {
         public static BunkerState Tick(BunkerState s, RoutineConfig routines, SimMode mode, ISimLogger log)
         {
+            s = CloneZombieStorage(s);
+            return TickCore(s, routines, mode, log);
+        }
+
+        /// <summary>
+        /// 소유 중인 상태를 무할당으로 한 틱 진행한다. 온라인과 오프라인 루프가 이 경로를 공유한다.
+        /// </summary>
+        public static void TickInPlace(ref BunkerState s, RoutineConfig routines, SimMode mode, ISimLogger log)
+        {
+            s = TickCore(s, routines, mode, log);
+        }
+
+        static BunkerState TickCore(BunkerState s, RoutineConfig routines, SimMode mode, ISimLogger log)
+        {
             if (routines == null) throw new ArgumentNullException(nameof(routines));
             if (log == null) throw new ArgumentNullException(nameof(log));
             if (!s.SessionActive || s.Breached) return s;
+
+            EnsureZombieStorage(ref s);
 
             s.TotalTicks++;
             s.SessionTicks++;
@@ -22,7 +38,7 @@ namespace ZBD.Sim
             s = BunkerAttackIfDue(s, log);
             s = GatherAmmoIfDue(s, log);
             s = RegenWallIfDue(s);
-            s = ZombieAttackIfDue(s, log);
+            s = UpdateZombies(s, log);
             s = AdvanceWaveIfDue(s, log);
 
             return s;
@@ -31,10 +47,11 @@ namespace ZBD.Sim
         /// <summary>오프라인 catch-up. 경과 초를 상한으로 잘라 틱으로 환산해 재생한다.</summary>
         public static BunkerState Run(BunkerState s, RoutineConfig routines, long elapsedSeconds, ISimLogger log)
         {
+            s = CloneZombieStorage(s);
             long ticks = Math.Min(elapsedSeconds, SimBalance.OfflineCapSeconds) * SimBalance.TicksPerSecond;
             for (long i = 0; i < ticks && s.SessionActive; i++)
             {
-                s = Tick(s, routines, SimMode.Offline, log);
+                s = TickCore(s, routines, SimMode.Offline, log);
             }
             return s;
         }
@@ -52,8 +69,11 @@ namespace ZBD.Sim
             s.TickInPhase = 0;
             s.SessionTicks = 0;
             s.SlotCursor = 0;
+            s.AutoCharge = 0;
             s.WallHp = s.MaxWallHp;
             s.Zombies = 0;
+            s.ZombieAgents = Array.Empty<ZombieState>();
+            s.NextZombieId = 1;
             s.FrontZombieHp = 0;
             log.Log(new SimEvent(SimEventType.SessionStarted, s.Wave, (int)theme));
             return SpawnWave(s, log);
@@ -71,8 +91,11 @@ namespace ZBD.Sim
             s.SlotCursor = 0;
             s.WallHp = s.MaxWallHp;
             s.Zombies = 0;
+            s.ZombieAgents = Array.Empty<ZombieState>();
+            s.NextZombieId = 1;
             s.FrontZombieHp = 0;
             s.AttackCharge = 0;
+            s.AutoCharge = 0;
             return s;
         }
 
@@ -98,34 +121,42 @@ namespace ZBD.Sim
 
             s.Ammo -= SimBalance.AttackAmmoCost;
 
-            int damage = s.AttackPower;
+            BigNumber damage = s.AttackPower;
             if (s.CritChance > 0 && s.NextRandom(100) < s.CritChance)
             {
-                damage = damage * s.CritDamagePercent / 100;
+                damage = damage * (s.CritDamagePercent / 100d);
             }
 
-            ApplyDamage(ref s, damage);
-            log.Log(new SimEvent(SimEventType.BunkerFired, s.Wave, damage));
+            int targetId = ApplyDamage(ref s, damage);
+            if (targetId > 0)
+                log.Log(new SimEvent(SimEventType.BunkerFired, s.Wave, targetId, damage));
             return s;
         }
 
         /// <summary>
-        /// 맨 앞 좀비 한 마리에게만 데미지를 적용한다.
+        /// 벙커에 가장 가까운 좀비 한 마리에게만 데미지를 적용한다.
         /// 처치 후 남은 데미지는 버리고, 다 못 죽인 데미지는 해당 좀비의 남은 HP로 누적한다.
         /// </summary>
-        static void ApplyDamage(ref BunkerState s, int damage)
+        static int ApplyDamage(ref BunkerState s, BigNumber damage)
         {
-            if (damage <= 0 || s.Zombies <= 0) return;
+            if (damage <= 0 || s.Zombies <= 0) return 0;
 
-            int front = s.FrontZombieHp > 0 ? s.FrontZombieHp : s.CurrentZombieHp;
-            if (damage >= front)
+            int index = ClosestZombieIndex(in s);
+            if (index < 0) return 0;
+
+            int targetId = s.ZombieAgents[index].Id;
+            BigNumber hp = s.ZombieAgents[index].Hp;
+
+            if (damage >= hp)
             {
-                s.FrontZombieHp = 0;
-                s.Zombies--;
-                return;
+                RemoveZombieAt(ref s, index);
+                RefreshFrontZombieHp(ref s);
+                return targetId;
             }
 
-            s.FrontZombieHp = front - damage;
+            s.ZombieAgents[index].Hp = hp - damage;
+            s.FrontZombieHp = s.ZombieAgents[index].Hp;
+            return targetId;
         }
 
         /// <summary>탄약 배달: 일정 주기마다 배달이 도착해 보유 상한까지 채운다 (업그레이드로 배달량·상한 증가).</summary>
@@ -142,19 +173,23 @@ namespace ZBD.Sim
 
         static BunkerState ExecuteSlotIfDue(BunkerState s, RoutineConfig routines, ISimLogger log)
         {
-            if (s.SessionTicks % s.AutoInterval != 0) return s;
-
             SimCommandType[] slots = routines.Slots;
             if (slots == null || slots.Length == 0) return s;
 
-            int index = s.SlotCursor % slots.Length;
-            s.SlotCursor = (index + 1) % slots.Length;
-            SimCommandType cmd = slots[index];
+            s.AutoCharge += s.AutoRate;
+            if (s.AutoCharge >= SimBalance.AutoChargeThreshold)
+            {
+                s.AutoCharge -= SimBalance.AutoChargeThreshold;
 
-            bool failed = FailsForScrap(in s, cmd);
-            s = ExecuteCommand(s, cmd);
-            log.Log(new SimEvent(SimEventType.MacroExecuted, s.Wave, index));
-            if (failed) log.Log(new SimEvent(SimEventType.MacroFailed, s.Wave, index));
+                int index = s.SlotCursor % slots.Length;
+                s.SlotCursor = (index + 1) % slots.Length;
+                SimCommandType cmd = slots[index];
+
+                bool failed = FailsForScrap(in s, cmd);
+                s = ExecuteCommand(s, cmd);
+                log.Log(new SimEvent(SimEventType.MacroExecuted, s.Wave, index));
+                if (failed) log.Log(new SimEvent(SimEventType.MacroFailed, s.Wave, index));
+            }
             return s;
         }
 
@@ -186,7 +221,6 @@ namespace ZBD.Sim
             {
                 case SimCommandType.BuyAttack: kind = UpgradeKind.Attack; return true;
                 case SimCommandType.BuyWall: kind = UpgradeKind.Wall; return true;
-                case SimCommandType.BuyTick: kind = UpgradeKind.Tick; return true;
                 case SimCommandType.BuyAttackSpeed: kind = UpgradeKind.AttackSpeed; return true;
                 case SimCommandType.BuyCrit: kind = UpgradeKind.Crit; return true;
                 case SimCommandType.BuyCritDamage: kind = UpgradeKind.CritDamage; return true;
@@ -205,40 +239,88 @@ namespace ZBD.Sim
             if (s.WallRegen <= 0 || s.WallHp >= s.MaxWallHp) return s;
             if (s.TotalTicks % SimBalance.WallRegenInterval != 0) return s;
 
-            s.WallHp = Math.Min(s.MaxWallHp, s.WallHp + s.WallRegen);
+            s.WallHp = BigNumber.Min(s.MaxWallHp, s.WallHp + s.WallRegen);
             return s;
         }
 
-        static BunkerState ZombieAttackIfDue(BunkerState s, ISimLogger log)
+        /// <summary>
+        /// 모든 좀비의 직선 접근과 개별 공격 쿨다운을 한 틱 진행한다.
+        /// 배열 순서가 같은 틱에 공격하는 개체의 처리 순서이며 온라인·오프라인이 동일하다.
+        /// </summary>
+        static BunkerState UpdateZombies(BunkerState s, ISimLogger log)
         {
             if (s.Zombies <= 0) return s;
-            if (s.TickInPhase % SimBalance.ZombieAttackInterval != 0) return s;
 
-            // 방어력이 피해를 %로 줄이되 최소 1은 들어온다
-            int raw = Math.Max(1, s.Zombies / 2);
-            int damage = Math.Max(1, raw * (100 - s.ArmorPercent) / 100);
-            s.WallHp -= damage;
-            log.Log(new SimEvent(SimEventType.WallDamaged, s.Wave, damage));
+            BigNumber damagePerHit = s.CurrentZombieAttackDamage
+                * ((100 - s.ArmorPercent) / 100d);
 
-            if (s.WallHp > 0) return s;
+            for (int i = 0; i < s.Zombies; i++)
+            {
+                ref ZombieState zombie = ref s.ZombieAgents[i];
 
-            s.WallHp = 0;
+                if (!zombie.ReachedWall)
+                {
+                    zombie.RadiusMilli = Math.Max(zombie.StopRadiusMilli,
+                        zombie.RadiusMilli - SimBalance.ZombieWalkPerTickMilli);
+                    continue;
+                }
+
+                if (zombie.AttackCooldownTicks > 0)
+                {
+                    zombie.AttackCooldownTicks--;
+                    if (zombie.AttackCooldownTicks > 0) continue;
+                }
+
+                zombie.AttackCooldownTicks = zombie.IsBoss
+                    ? SimBalance.BossAttackInterval
+                    : SimBalance.ZombieAttackInterval;
+
+                s.WallHp -= damagePerHit;
+                log.Log(new SimEvent(SimEventType.WallDamaged, s.Wave, zombie.Id, damagePerHit));
+                if (s.WallHp <= 0) return EndSessionFromBreach(s, log);
+            }
+
+            RefreshFrontZombieHp(ref s);
+            return s;
+        }
+
+        static BunkerState EndSessionFromBreach(BunkerState s, ISimLogger log)
+        {
+            s.WallHp = BigNumber.Zero;
             s.SessionActive = false;
             s.Breached = true;
             s.Zombies = 0;
+            s.ZombieAgents = Array.Empty<ZombieState>();
             s.FrontZombieHp = 0;
 
-            // 사망 정산: 골드·레드코인 획득(유지) + 일반 강화 초기화 (로그라이트 런 리셋)
-            int gold = s.Wave * SimBalance.GoldPerWaveOnDeath;
-            int redCoins = s.Wave / SimBalance.WavesPerRedCoinOnDeath;
+            // 사망 정산: 완료 웨이브의 지수 골드 보상 + 일반 강화 초기화.
+            // 레드코인은 향후 환생에서만 지급하므로 사망 시에는 변경하지 않는다.
+            int clearedWaves = Math.Max(0, s.Wave - 1);
+            BigNumber gold = GoldRewardForClearedWaves(clearedWaves);
             s.Gold += gold;
-            s.RedCoins += redCoins;
             ResetUpgradesOnDeath(ref s);
 
             log.Log(new SimEvent(SimEventType.SessionEnded, s.Wave, s.Wave));
-            log.Log(new SimEvent(SimEventType.GoldEarned, s.Wave, gold));
-            if (redCoins > 0) log.Log(new SimEvent(SimEventType.RedCoinsEarned, s.Wave, redCoins));
+            if (gold > 0)
+                log.Log(new SimEvent(SimEventType.GoldEarned, s.Wave, clearedWaves, gold));
             return s;
+        }
+
+        /// <summary>
+        /// 완료한 각 웨이브 n의 가치(Base × Growth^(n-1))를 모두 합산한 런 종료 골드.
+        /// 기하급수 합 공식을 사용하므로 웨이브 수와 무관하게 한 번에 결정론적으로 계산한다.
+        /// </summary>
+        public static BigNumber GoldRewardForClearedWaves(int clearedWaves)
+        {
+            if (clearedWaves <= 0) return BigNumber.Zero;
+
+            double growth = SimBalance.GoldGrowthPerClearedWave;
+            if (Math.Abs(growth - 1d) < 0.0000001d)
+                return new BigNumber(clearedWaves * (double)SimBalance.GoldBasePerClearedWave).Ceiling();
+
+            BigNumber geometricSum =
+                (BigNumber.Pow(growth, clearedWaves) - BigNumber.One) / (growth - 1d);
+            return (geometricSum * SimBalance.GoldBasePerClearedWave).Ceiling();
         }
 
         /// <summary>사망 시 일반 강화 레벨과 고철·탄약을 전부 초기화한다. 코인·매크로 구성은 유지.</summary>
@@ -256,12 +338,13 @@ namespace ZBD.Sim
             s.ArmorLevel = 0;
             s.RegenLevel = 0;
             s.AttackCharge = 0;
+            s.AutoCharge = 0;
             s.Scrap = SimBalance.StartingScrap;
             s.Ammo = s.MaxAmmo; // 강화 초기화 후 기본 상한(20/20)으로 가득 채워 시작
         }
 
         /// <summary>웨이브 전환: 고정 주기 — 일찍 다 잡아도 앞당겨지지 않는다 (세션 경제가 페이스에 좌우되지 않게).
-        /// 다 잡았으면 남은 시간은 정비 구간, 못 잡았으면 남은 좀비(맨 앞 좀비의 남은 HP 포함) 위로 합류한다.</summary>
+        /// 다 잡았으면 남은 시간은 정비 구간, 못 잡았으면 남은 개별 좀비 상태 위로 합류한다.</summary>
         static BunkerState AdvanceWaveIfDue(BunkerState s, ISimLogger log)
         {
             if (!s.SessionActive) return s;
@@ -282,28 +365,151 @@ namespace ZBD.Sim
         public static bool IsBossWave(int wave) =>
             wave > 0 && wave % SimBalance.BossWaveInterval == 0;
 
+        /// <summary>일반 웨이브 신규 스폰 수. 3마리에서 시작해 웨이브마다 3마리씩, 최대 30마리까지 증가한다.</summary>
+        public static int ZombieCountForWave(int wave)
+        {
+            long safeWave = Math.Max(1, wave);
+            long count = SimBalance.StartingZombiesPerWave
+                + (safeWave - 1) * SimBalance.ZombiesAddedPerWave;
+            return (int)Math.Min(SimBalance.MaxZombiesPerWave, count);
+        }
+
         /// <summary>새 웨이브 스폰. 남아 있던 좀비 위에 합류하는 방식 (클리어 시에는 0에서 시작).
         /// 보스 웨이브는 한 마리만 — 대체된 일반 웨이브의 총 HP x 배수를 몰아 받는다.</summary>
         static BunkerState SpawnWave(BunkerState s, ISimLogger log)
         {
-            int count = SimBalance.WaveBase
-                        + s.Wave * SimBalance.WaveGrowthPerWave
-                        + s.NextRandom(SimBalance.WaveRandomRange);
+            int count = ZombieCountForWave(s.Wave);
 
             if (IsBossWave(s.Wave))
             {
-                s.Zombies += 1;
+                BigNumber bossHp = count * s.CurrentZombieHp * SimBalance.BossHpMultiplier;
+                AddZombie(ref s, bossHp, true);
                 s.WaveSize = s.Zombies;
-                // 맨 앞 개체의 남은 HP 슬롯에 보스 HP를 싣는다 (총량은 동일 — 뷰만 대형으로 구분)
-                s.FrontZombieHp = count * s.CurrentZombieHp * SimBalance.BossHpMultiplier;
+                RefreshFrontZombieHp(ref s);
                 log.Log(new SimEvent(SimEventType.WaveSpawned, s.Wave, 1));
                 return s;
             }
 
-            s.Zombies += count;
+            BigNumber hp = s.CurrentZombieHp;
+            for (int i = 0; i < count; i++) AddZombie(ref s, hp, false);
             s.WaveSize = s.Zombies;
+            RefreshFrontZombieHp(ref s);
             log.Log(new SimEvent(SimEventType.WaveSpawned, s.Wave, count));
             return s;
+        }
+
+        /// <summary>V7 이하 세이브의 숫자 기반 좀비 수를 개별 상태로 복원한다.</summary>
+        public static void MigrateLegacyZombies(ref BunkerState s)
+        {
+            int count = Math.Max(0, s.Zombies);
+            BigNumber legacyFrontHp = s.FrontZombieHp;
+            s.Zombies = 0;
+            s.ZombieAgents = count > 0 ? new ZombieState[count] : Array.Empty<ZombieState>();
+            s.NextZombieId = 1;
+
+            bool singleBoss = count == 1 && IsBossWave(s.Wave);
+            for (int i = 0; i < count; i++)
+            {
+                BigNumber hp = i == 0 && legacyFrontHp > 0
+                    ? legacyFrontHp
+                    : s.CurrentZombieHp;
+                AddZombie(ref s, hp, singleBoss && i == 0);
+            }
+            RefreshFrontZombieHp(ref s);
+        }
+
+        static BunkerState CloneZombieStorage(BunkerState s)
+        {
+            s.ZombieAgents = s.ZombieAgents == null
+                ? Array.Empty<ZombieState>()
+                : (ZombieState[])s.ZombieAgents.Clone();
+            return s;
+        }
+
+        static void EnsureZombieStorage(ref BunkerState s)
+        {
+            if (s.NextZombieId <= 0) s.NextZombieId = 1;
+            if (s.ZombieAgents == null) s.ZombieAgents = Array.Empty<ZombieState>();
+            EnsureZombieCapacity(ref s, s.Zombies);
+
+            // 구세이브나 테스트가 Zombies 카운트만 직접 설정한 경우에도 유효한 개체를 채운다.
+            for (int i = 0; i < s.Zombies; i++)
+            {
+                if (s.ZombieAgents[i].Id > 0) continue;
+                BigNumber hp = i == 0 && s.FrontZombieHp > 0
+                    ? s.FrontZombieHp
+                    : s.CurrentZombieHp;
+                s.ZombieAgents[i] = NewZombie(ref s, hp, false);
+            }
+            RefreshFrontZombieHp(ref s);
+        }
+
+        static void AddZombie(ref BunkerState s, BigNumber hp, bool boss)
+        {
+            EnsureZombieCapacity(ref s, s.Zombies + 1);
+            s.ZombieAgents[s.Zombies] = NewZombie(ref s, hp, boss);
+            s.Zombies++;
+        }
+
+        static ZombieState NewZombie(ref BunkerState s, BigNumber hp, bool boss)
+        {
+            int radiusRange = SimBalance.ZombieSpawnRadiusMaxMilli
+                - SimBalance.ZombieSpawnRadiusMinMilli + 1;
+            int stopRange = SimBalance.ZombieStopRadiusMaxMilli
+                - SimBalance.ZombieStopRadiusMinMilli + 1;
+
+            return new ZombieState
+            {
+                Id = s.NextZombieId++,
+                Hp = hp,
+                AngleMilliDegrees = s.NextRandom(360000),
+                RadiusMilli = SimBalance.ZombieSpawnRadiusMinMilli + s.NextRandom(radiusRange),
+                StopRadiusMilli = SimBalance.ZombieStopRadiusMinMilli + s.NextRandom(stopRange),
+                AttackCooldownTicks = 1 + s.NextRandom(SimBalance.ZombieInitialAttackDelayMaxTicks),
+                IsBoss = boss,
+            };
+        }
+
+        static void EnsureZombieCapacity(ref BunkerState s, int required)
+        {
+            if (s.ZombieAgents.Length >= required) return;
+            int capacity = Math.Max(required, Math.Max(4, s.ZombieAgents.Length * 2));
+            Array.Resize(ref s.ZombieAgents, capacity);
+        }
+
+        static void RemoveZombieAt(ref BunkerState s, int index)
+        {
+            int move = s.Zombies - index - 1;
+            if (move > 0)
+                Array.Copy(s.ZombieAgents, index + 1, s.ZombieAgents, index, move);
+            s.Zombies--;
+            s.ZombieAgents[s.Zombies] = default(ZombieState);
+        }
+
+        static int ClosestZombieIndex(in BunkerState s)
+        {
+            int closest = -1;
+            int bestRadius = int.MaxValue;
+            int bestId = int.MaxValue;
+            for (int i = 0; i < s.Zombies; i++)
+            {
+                ZombieState zombie = s.ZombieAgents[i];
+                if (zombie.Id <= 0) continue;
+                if (zombie.RadiusMilli < bestRadius ||
+                    (zombie.RadiusMilli == bestRadius && zombie.Id < bestId))
+                {
+                    closest = i;
+                    bestRadius = zombie.RadiusMilli;
+                    bestId = zombie.Id;
+                }
+            }
+            return closest;
+        }
+
+        static void RefreshFrontZombieHp(ref BunkerState s)
+        {
+            int index = ClosestZombieIndex(in s);
+            s.FrontZombieHp = index >= 0 ? s.ZombieAgents[index].Hp : BigNumber.Zero;
         }
 
         /// <summary>고정 세션 테마의 쉐이더 블렌드(0=낮, 1=밤).</summary>

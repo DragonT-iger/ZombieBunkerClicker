@@ -5,27 +5,47 @@ namespace ZBD.Sim
         SessionStarted,
         WaveSpawned,
         WaveCleared,
-        WallDamaged, // Value = 받은 피해량
+        WallDamaged, // Value = 공격한 좀비 ID, Amount = 실제 받은 피해량
         SessionEnded, // Value = 종료된 웨이브
-        BunkerFired, // Value = 가한 데미지 (치명타 반영)
+        BunkerFired, // Value = 피격 좀비 ID, Amount = 가한 데미지 (치명타 반영)
         MacroExecuted, // Value = 실행한 슬롯 인덱스
         MacroFailed, // Value = 실패한 슬롯 인덱스
         AmmoDelivered, // Value = 배달된 탄약량 (상한에 잘린 실제 획득량)
-        GoldEarned, // Value = 사망 보상으로 획득한 골드
-        RedCoinsEarned, // Value = 사망 보상으로 획득한 레드코인 (0이면 발행 안 함)
+        GoldEarned, // Value = 완료 웨이브 수, Amount = 사망 정산으로 획득한 골드
+        RedCoinsEarned, // 환생 시스템 전용 예약 이벤트. 일반 사망에서는 발행하지 않음
     }
 
     public readonly struct SimEvent
     {
         public readonly SimEventType Type;
         public readonly int Wave;
+        /// <summary>슬롯 인덱스·웨이브·탄약처럼 정수 의미를 가진 이벤트 값.</summary>
         public readonly int Value;
+        /// <summary>데미지·벽 피해·골드처럼 큰 수가 될 수 있는 이벤트 값.</summary>
+        public readonly BigNumber Amount;
 
         public SimEvent(SimEventType type, int wave, int value)
         {
             Type = type;
             Wave = wave;
             Value = value;
+            Amount = value;
+        }
+
+        public SimEvent(SimEventType type, int wave, BigNumber amount)
+        {
+            Type = type;
+            Wave = wave;
+            Value = 0;
+            Amount = amount;
+        }
+
+        public SimEvent(SimEventType type, int wave, int value, BigNumber amount)
+        {
+            Type = type;
+            Wave = wave;
+            Value = value;
+            Amount = amount;
         }
     }
 

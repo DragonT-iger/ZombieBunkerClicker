@@ -6,6 +6,102 @@ using UnityEngine.UI;
 
 namespace ZBD.View.UI
 {
+    /// <summary>
+    /// 짧게 누르면 1회, 길게 누르면 일정 간격으로 반복 실행하는 포인터 입력.
+    /// 마우스와 터치는 모두 EventSystem의 PointerEventData를 통해 같은 경로를 사용한다.
+    /// </summary>
+    public sealed class HoldRepeatButton : MonoBehaviour,
+        IPointerDownHandler, IPointerUpHandler, IPointerExitHandler,
+        IInitializePotentialDragHandler, IBeginDragHandler, IDragHandler, IEndDragHandler
+    {
+        const float InitialDelay = 0.45f;
+        const float InitialRepeatInterval = 0.08f;
+        const float MinimumRepeatInterval = 0.02f;
+        const float AccelerationSeconds = 4f;
+
+        Action _action;
+        Button _button;
+        ScrollRect _scrollRect;
+        int _pointerId = int.MinValue;
+        float _heldSeconds;
+        float _nextRepeat;
+        bool _repeated;
+
+        public void Initialize(Action action)
+        {
+            _action = action;
+            _button = GetComponent<Button>();
+            _scrollRect = GetComponentInParent<ScrollRect>();
+        }
+
+        public void OnPointerDown(PointerEventData eventData)
+        {
+            if (_pointerId != int.MinValue || _button == null || !_button.IsInteractable()) return;
+            _pointerId = eventData.pointerId;
+            _heldSeconds = 0f;
+            _nextRepeat = InitialDelay;
+            _repeated = false;
+        }
+
+        public void OnPointerUp(PointerEventData eventData)
+        {
+            if (eventData.pointerId != _pointerId) return;
+            if (!_repeated && _button != null && _button.IsInteractable()) _action?.Invoke();
+            StopHolding();
+        }
+
+        public void OnPointerExit(PointerEventData eventData)
+        {
+            if (eventData.pointerId == _pointerId) StopHolding();
+        }
+
+        public void OnInitializePotentialDrag(PointerEventData eventData)
+        {
+            _scrollRect?.OnInitializePotentialDrag(eventData);
+        }
+
+        public void OnBeginDrag(PointerEventData eventData)
+        {
+            StopHolding();
+            _scrollRect?.OnBeginDrag(eventData);
+        }
+
+        public void OnDrag(PointerEventData eventData)
+        {
+            _scrollRect?.OnDrag(eventData);
+        }
+
+        public void OnEndDrag(PointerEventData eventData)
+        {
+            _scrollRect?.OnEndDrag(eventData);
+        }
+
+        void Update()
+        {
+            if (_pointerId == int.MinValue || _button == null || !_button.IsInteractable()) return;
+
+            _heldSeconds += Time.unscaledDeltaTime;
+            if (_heldSeconds < _nextRepeat) return;
+
+            _repeated = true;
+            float acceleration = Mathf.Clamp01(
+                (_heldSeconds - InitialDelay) / AccelerationSeconds);
+            float interval = Mathf.Lerp(
+                InitialRepeatInterval, MinimumRepeatInterval, acceleration);
+            _nextRepeat = _heldSeconds + interval;
+            _action?.Invoke();
+        }
+
+        void OnDisable() => StopHolding();
+
+        void StopHolding()
+        {
+            _pointerId = int.MinValue;
+            _heldSeconds = 0f;
+            _repeated = false;
+        }
+    }
+
     /// <summary>코드로 UGUI를 조립하기 위한 헬퍼. 씬/프리팹 없이 전부 런타임 생성.</summary>
     public static class UiFactory
     {

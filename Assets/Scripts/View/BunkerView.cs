@@ -172,8 +172,8 @@ namespace ZBD.View
             return sr;
         }
 
-        /// <summary>매 프레임: 벽 HP 표현 + 낮밤 앰비언트 틴트.</summary>
-        public void UpdateVisuals(in BunkerState state, Color ambient, float nightBlend)
+        /// <summary>매 프레임: 벽 HP 표현 + 낮밤 앰비언트 틴트. dt는 배속이 적용된 뷰 시간.</summary>
+        public void UpdateVisuals(in BunkerState state, Color ambient, float nightBlend, float dt)
         {
             for (int i = 0; i < _tinted.Length; i++)
             {
@@ -181,7 +181,7 @@ namespace ZBD.View
             }
 
             // 방벽 크레이트: HP가 낮을수록 붉고 투명하게
-            float hp01 = Mathf.Clamp01((float)state.WallHp / state.MaxWallHp);
+            float hp01 = Mathf.Clamp01((float)BigNumber.Ratio(state.WallHp, state.MaxWallHp));
             var damaged = Color.Lerp(new Color(0.85f, 0.30f, 0.22f), Color.white, hp01);
             damaged.a = Mathf.Lerp(0.3f, 1f, hp01);
             var crateColor = damaged * ambient;
@@ -201,7 +201,7 @@ namespace ZBD.View
             w.a = nightBlend;
             _window.color = w;
 
-            _ammoPopups.Animate(Time.deltaTime);
+            _ammoPopups.Animate(dt);
         }
 
         /// <summary>탄약 배달 도착을 벙커 위에 띄운다 (위로 떠오르며 페이드).</summary>

@@ -23,18 +23,32 @@ Assets/Scripts/
   `SessionActive`, 고정 `SessionTheme`, 현재 `Wave`/`WaveSize`, 벽·좀비·자원과 업그레이드를 보유한다.
   저장 필드 `Day`, `Phase`, `TickInPhase` 일부 이름은 구세이브 호환을 위해 유지하고,
   런타임에서는 `Theme` 프로퍼티로 레거시 `Phase` 필드에 접근한다.
-  업그레이드 파생값(공격력, 최대 벽 HP, 자동 실행 간격)은 계산 프로퍼티.
-- **틱 함수**: [Simulator.cs](../Assets/Scripts/Sim/Simulator.cs)의 `Tick(state, routines, mode, logger)` —
-  활성 세션의 1틱(=0.1초, `SimBalance.TicksPerSecond`)을 진행한 새 상태를 반환한다. 로비와 종료 상태는 no-op.
+  업그레이드 레벨은 현재 런 레벨과 골드로 올릴 영구 시작 레벨을 분리하고, 파생 스탯은 두 레벨의 합으로
+  계산한다. 자동 실행 속도만은 `RedCoinAutoSpeedLevel`이 소유하는 레드코인 전용 영구 스탯이다.
+  런 레벨만 사망 시 초기화되며 영구 레벨은 상태에 남는다.
+- **좀비 개체 상태**: [ZombieState.cs](../Assets/Scripts/Sim/ZombieState.cs) — 각 좀비의 고유 ID, HP,
+  스폰 각도, 현재·정지 반지름, 공격 쿨다운, 보스 여부를 저장한다. 위치는 중앙 직선 경로에 필요한
+  각도와 1/1000 월드 단위 정수 반지름만 사용해 부동소수점 누적 오차 없이 재현한다.
+- **큰 수**: [BigNumber.cs](../Assets/Scripts/Sim/BigNumber.cs) — `가수 + 1000진 Tier` 구조의 값 타입.
+  고철·골드·벽 HP·좀비 HP·공격 데미지·업그레이드 가격에 사용하며 `Tier 1=a`, `26=z`, `27=aa`로
+  이어진다. 비교·사칙연산·기하급수 계산과 UI 게이지용 비율 계산을 제공한다. 레벨·웨이브·레드코인·탄약은
+  정수로 유지한다.
+- **틱 함수**: [Simulator.cs](../Assets/Scripts/Sim/Simulator.cs)의 공용 틱 코어 —
+  활성 세션의 1틱(=0.1초, `SimBalance.TicksPerSecond`)을 진행한다. 온라인은 무할당 `TickInPlace`,
+  값 복사가 필요한 호출은 배열을 복제하는 `Tick`, 오프라인 `Run`은 한 번 복제한 뒤 같은 코어를 반복한다.
+  로비와 종료 상태는 no-op.
   내부 순서: 매크로 슬롯 실행 → 벙커 자동 공격
   (충전식 — 틱마다 `AttackRate` 충전, 임계값 도달 시 탄약 소모 발사; 치명타 = 데미지 배수,
-  한 발당 맨 앞 좀비 한 마리에만 피해 적용) → 탄약 배달(`AmmoDelivered` 이벤트) →
-  벽 체력 재생 → 좀비의 방벽 공격(방어력 감산, `WallDamaged` 이벤트) →
+  한 발당 가장 가까운 좀비 한 마리에만 피해 적용) → 탄약 배달(`AmmoDelivered` 이벤트) →
+  벽 체력 재생 → 모든 좀비의 직선 이동 및 개별 쿨다운 공격(`WallDamaged` 이벤트) →
   웨이브 전환(고정 주기 — 일찍 클리어해도 앞당겨지지 않고, 시간 초과 시 남은 좀비 위로 합류).
-- **보스 웨이브**: `IsBossWave(wave)`가 참인 웨이브는 스폰 시 마릿수 1 + 맨 앞 개체의 남은 HP 슬롯
-  (`FrontZombieHp`)에 보스 HP를 싣는다 — 별도 엔티티/필드 없이 기존 "마릿수 + 맨 앞 좀비 HP" 모델을
-  그대로 재사용하므로 전투·저장·오프라인 시뮬 어디에도 특수 분기가 없다.
-  뷰(`ZombieHorde`)와 HUD만 `IsBossWave`로 대형 개체·보스 배지를 구분해 그린다.
+- **보스 웨이브**: `IsBossWave(wave)`가 참이면 일반 무리 대신 `IsBoss=true`인 한 개체를 스폰한다.
+  대체된 일반 웨이브의 총 HP 배수를 가지며 일반 좀비보다 빠른 5초 공격 주기를 사용한다.
+- **웨이브 난도**: 일반 웨이브 신규 스폰은 3마리에서 시작해 웨이브마다 3마리씩 증가하고,
+  한 웨이브당 최대 30마리로 제한한다. 개체 HP는
+  `ZombieHpGrowthPerWave^(wave-1)`, 개별 벽 공격 피해는
+  `ZombieAttackDamageGrowthPerWave^(wave-1)`로 각각 지수 성장한다.
+  시간 안에 잡지 못한 생존자는 기존처럼 다음 웨이브에 누적된다.
 - **세션 함수**: `StartSession(state, theme, logger)`가 벽을 최대치로 복구하고 선택 테마로 웨이브 1을 스폰한다.
   `ReturnToLobby(state)`는 자원·업그레이드·매크로 진행을 유지한 채 전투 상태만 정리한다.
   방벽이 무너지면 온라인/오프라인 모두 `SessionActive=false`, `Breached=true`가 되고 `SessionEnded`를 기록한다.
@@ -43,13 +57,25 @@ Assets/Scripts/
   빈칸 없음 — `Tap`(수동수집)이 0번 기본 블록이라 enum 기본값 = 기본 동작.
   슬롯 수는 가변 — `Resize`로 늘리거나 줄인다 (업그레이드로 슬롯 확장 대비).
   시뮬·커서는 길이를 modulo로 다루므로 어떤 길이에도 안전하다.
+  자동 실행은 간격을 줄이는 대신 레벨마다 초당 실행 횟수가 일정량 증가한다. 매 틱 정수 충전량을
+  누적하고 임계값마다 슬롯을 실행해 소수 속도를 결정론적으로 처리한다. 최대 속도는 시뮬 틱마다 슬롯
+  하나를 실행하는 수준이며 한 틱에 여러 슬롯을 실행하지 않는다.
 - **업그레이드**: [Upgrades.cs](../Assets/Scripts/Sim/Upgrades.cs) — 비용 계산과 `TryBuy`.
-  UI 버튼과 매크로 블록이 같은 함수를 호출한다 (효과 단일 출처).
+  UI 버튼과 매크로 블록이 같은 함수를 호출한다 (효과 단일 출처). 가격은 스탯별 기본 가격에 증가율을
+  현재 런 레벨만큼 거듭제곱한 기하 곡선이다. 영구 시작 레벨은 실제 스탯에는 합산되지만 새 런의 첫 구매
+  가격을 올리지 않는다.
+  자동 실행 속도는 일반 `TryBuy`에서 거부하고 `TryBuyAutoExecutionWithRedCoins`만 허용한다.
+  가격은 `ceil(BaseCost × Growth^RedCoinAutoSpeedLevel)`, 효과는 레벨당 초당 0.1회이며 최대 초당 10회다.
+  골드 상점은 `TryBuyPermanentWithGold`를 호출하며 자동 실행 속도를 제외한 기본 업그레이드의 영구 필드를
+  증가시킨다. 가격은 `ceil(PermanentUpgradeGoldBaseCost × PermanentUpgradeGoldCostGrowth^영구레벨)`이고,
+  현재 런 레벨은 골드 가격과 새 런의 첫 고철 가격에 영향을 주지 않는다.
 - **이벤트**: [SimEvent.cs](../Assets/Scripts/Sim/SimEvent.cs) — `ISimLogger`로 틱 내 사건을 통지.
   세션/웨이브 이벤트(`SessionStarted`, `WaveSpawned`, `WaveCleared`, `SessionEnded`),
-  오프라인 리포트(AwayReport), 온라인 연출(`BunkerFired` Value=가한 데미지 → 빔 + 데미지 숫자,
+  오프라인 리포트(AwayReport), 온라인 연출(`BunkerFired`/`WallDamaged`의 `Value`=좀비 ID,
+  `Amount`=개별 타격 피해 → 해당 오브젝트의 빔·공격 모션·데미지 숫자,
   `AmmoDelivered` Value=배달량 → 벙커 위 "+N 탄약" 팝업),
-  매크로 실행 집계(`MacroExecuted` → 부재중 자동 실행 횟수,
+  이벤트의 `Value`는 슬롯 인덱스·탄약처럼 정수인 값을, `Amount`는 데미지·벽 피해·골드처럼
+  `BigNumber`인 값을 운반한다. 매크로 실행 집계(`MacroExecuted` → 부재중 자동 실행 횟수,
   `MacroFailed` → 부재중 실패 집계와 온라인 슬롯 빨간색).
 - **숫자 표기**: [NumberFormat.cs](../Assets/Scripts/Sim/NumberFormat.cs) — idle 게임식 알파벳 축약
   (1000 = 1a, 10^6 = 1b, …, z 다음 aa). 유효숫자 3자리, 반올림 없이 잘라 표시. 뷰 전반이 공유한다.
@@ -58,7 +84,7 @@ Assets/Scripts/
 
 - 틱 내부에서 `Time.*`, `DateTime.Now`, `UnityEngine.Random` 사용 금지.
 - 난수는 상태에 포함된 xorshift 시드(`BunkerState.RngState`)만 사용.
-- 틱 루프 안에서 힙 할당 금지 (GC 스파이크 방지).
+- 일반 틱은 힙 할당 금지. 웨이브 스폰에서 개체 배열 용량이 부족할 때만 확장한다.
 - 같은 (상태, 매크로, 틱 수) 입력 → 항상 같은 결과. 테스트로 보증한다.
 
 ## 3. 오프라인 시뮬레이션 (idle 핵심)
@@ -73,8 +99,14 @@ Assets/Scripts/
 
 - **진입점**: [GameLoop.cs](../Assets/Scripts/Core/GameLoop.cs) —
   `[RuntimeInitializeOnLoadMethod]`로 자동 생성되므로 **씬 편집이 필요 없다**.
-  역할: 저장 로드 + 활성 세션 오프라인 catch-up → 세션 중 틱 길이(0.1초) 누적마다 `Tick` → HUD/뷰 갱신.
+  역할: 저장 로드 + 활성 세션 오프라인 catch-up → 세션 중 틱 길이(0.1초) 누적마다 `TickInPlace` → HUD/뷰 갱신.
   배속(x1/x2/x3/x5 순환)은 여기서 deltaTime을 곱해 틱을 가속하는 프레젠테이션 기능.
+  **뷰 시간 규칙**: 실시간(deltaTime)은 틱 누적기에만 들어가고, 뷰 연출(좀비 걷기·팝업·사망 페이드·
+  낮밤 블렌드)은 "(처리한 틱 수 + 다음 틱 진행률) × 틱 길이"로 진행한다 — 진행률도 틱 누적기에서
+  읽으므로 시계는 틱 스케줄러 하나뿐이고(렌더 보간), 프레임 스파이크에도 뷰가 시뮬과 어긋나거나
+  1틱 이상 앞설 수 없다. 시뮬이 정지한 로비·종료 패널에서도 뷰 틱은 x1로 소비해
+  잔여 연출을 정리한다. UI 입력 타이밍(버튼 홀드 반복, 실패 하이라이트)만 실시간을 쓴다.
+  좀비 렌더 보간 속도는 시뮬의 정수 반지름 이동량과 같은 초속 2.0이다.
 - **세션 테마**: [DayNightController.cs](../Assets/Scripts/Core/DayNightController.cs) —
   `Simulator.ThemeBlend`(낮=0, 밤=1)를 전역 쉐이더 프로퍼티 `_GlobalDayNight`로 송출한다.
   목표값은 웨이브나 시간에 따라 바뀌지 않고 세션 시작 시 선택한 테마에 고정된다.
@@ -84,12 +116,10 @@ Assets/Scripts/
   - [BunkerView.cs](../Assets/Scripts/View/BunkerView.cs) — 잔디 지면·수풀 데코(시드 고정 산포),
     중앙 벙커(콘크리트 타일), 방벽 크레이트 바리케이드 링(HP에 따라 붉어지고 투명해짐),
     벙커 위 벽 HP 바(월드), 밤 불빛
-  - [ZombieHorde.cs](../Assets/Scripts/View/ZombieHorde.cs) — `state.Zombies` 수에 맞춰 풀링 스폰/제거.
-    사방 랜덤 각도에서 중앙으로 접근, 방벽 도달 시 정지(피해 연출은 팝업이 담당),
-    사망 페이드, 자동 공격 빔 + 발사별 데미지 팝업(`ShowAttack(damages)` — 프레임 내 발사를 합치지 않고
-    각각 띄우며 겹침 방지로 살짝 흩뿌린다),
-    벽 피해 팝업(`ShowWallDamage(total)` — 시뮬의 틱당 합산 피해를 방벽에 도달한 좀비 개체별로 나눠
-    각자 머리 위에 띄운다)
+  - [ZombieHorde.cs](../Assets/Scripts/View/ZombieHorde.cs) — 표시 상한 없이 `state.Zombies` 전체를
+    ID별 실제 오브젝트로 풀링 스폰/제거한다. 시뮬 상태의 각도·반지름을 렌더 보간해 중앙으로 접근하고,
+    `WallDamaged` 이벤트가 지정한 ID만 들이받기 모션과 실제 개별 피해 숫자를 표시한다.
+    `BunkerFired`도 피격 ID별 빔·데미지 팝업을 내며, 처치된 ID는 사망 페이드 후 풀로 돌아간다.
   - [DamagePopups.cs](../Assets/Scripts/View/DamagePopups.cs) — 월드 숫자 팝업 풀(TextMesh, 떠오르며 페이드).
     벽 피해(빨강)와 공격 데미지(노랑)가 색만 달리해 공유. 숫자는 NumberFormat 축약 표기.
   - [ArtLibrary.cs](../Assets/Scripts/View/ArtLibrary.cs) — `Assets/Resources/Art/` 스프라이트 로더.
@@ -102,12 +132,17 @@ Assets/Scripts/
     GameLoop이 틱 이벤트 집계에 맞춰 재생을 호출한다.
 - **UI (`View/UI/`, 전부 런타임 조립 UGUI — 씬/프리팹 없음)**:
   - [UiFactory.cs](../Assets/Scripts/View/UI/UiFactory.cs) — 패널/라벨/버튼/바/세로 스크롤(`ScrollView`, 휠 지원) 헬퍼,
-    팔레트, Canvas+EventSystem 생성 (새 Input System 전용이므로 `InputSystemUIInputModule` 사용)
+    팔레트, Canvas+EventSystem 생성 (새 Input System 전용이므로 `InputSystemUIInputModule` 사용).
+    `HoldRepeatButton`은 업그레이드 버튼의 마우스·터치 입력을 받아 짧은 입력은 1회,
+    0.45초 이상 누른 입력은 0.08초 간격으로 반복을 시작한다. 이후 4초 동안 반복 간격이
+    0.02초까지 점진적으로 짧아지며, 한 프레임에는 최대 한 번만 실행한다.
   - [GameHud.cs](../Assets/Scripts/View/UI/GameHud.cs) — 전체 HUD 조립·갱신. GameLoop과는
     `HudCallbacks`(델리게이트 묶음)로만 통신한다.
     최하층에 투명 풀스크린 탭 캐처가 깔려 있어 다른 UI가 없는 곳을 탭하면 수동 수집이 된다.
-    하단 패널은 탭에 따라 높이가 달라진다 — 업그레이드 탭은 상세 스크롤 그리드,
-    프로그래밍 탭은 더 낮은 패널에 활성 매크로 슬롯 스크롤만 크게 담는다.
+    하단 패널의 `업그레이드 / 프로그래밍 / 상점 / 환생` 네 탭은 모두 화면 하단 40%의 같은 영역과
+    같은 탭 바 높이를 공유한다. 업그레이드 탭은 상세 스크롤 그리드, 프로그래밍 탭은 활성 매크로 슬롯
+    스크롤을 담는다. 상점 내부는 골드 상점과 레드코인 상점 서브탭으로 나뉘며 각각 10개 기본 업그레이드의
+    영구 시작 레벨, 영구 자동 실행 속도와 빠른 시뮬레이션을 제공한다. 환생 탭은 향후 시스템을 위한 안내 화면이다.
     슬롯을 탭하면 `BlockPicker` 팝업이 열리고, 선택한 블록을 해당 슬롯에 배치한다.
     슬롯 UI는 `RebuildSlots`가 활성 슬롯만 3열 스크롤로 동적 조립한다.
     사용 수는 −/+ 버튼(`OnResizeSlots`)으로 1 ~ `BunkerState.SlotCapacity`(현재 기본 12칸) 사이에서 조절.
@@ -115,10 +150,16 @@ Assets/Scripts/
     같은 자리에 하늘색 대신 빨간색을 보여준다 (다음 실행으로 하이라이트가 넘어갈 때까지 유지).
     슬롯 하단에 실패 누적 횟수 배지를 표시한다 (성공은 표시 없음, 세션 시작마다 초기화).
     보유량이 바뀌면(언락) `Refresh`가 감지해 자동 재조립한다
+  - 레드코인 상점의 빠른 시뮬레이션은 `GameLoop`에서 `Simulator.Run`을 호출한다. 실행 전후 `TotalTicks`
+    차이로 실제 처리 시간을 구하며, 방벽 붕괴로 조기 중단되면 처리된 틱까지만 리포트하고 즉시 저장한다.
   - 중앙 로비 패널에서 낮/밤 테마 세션을 시작한다. 벽 붕괴 후에는 도달 웨이브,
-    강화 초기화 안내와 획득 골드·레드코인, `로비로 돌아가기` 버튼이 있는 세션 종료 패널을 표시한다.
+    완료 웨이브 수, 강화 초기화 안내와 획득 골드, `로비로 돌아가기` 버튼이 있는 세션 종료 패널을 표시한다.
+    사망 골드는 완료한 각 웨이브의 `BaseGold × GoldGrowth^(wave-1)`을 기하급수 합으로 정산한다.
+    레드코인은 일반 사망에서 지급하지 않고 향후 환생 시스템 전용으로 예약한다.
   - 우상단 `설정` 버튼 → 설정 패널: 사운드 온/오프 토글, 저장 초기화(두 번 눌러 확인 —
     `HudCallbacks.OnResetSave` → GameLoop이 세이브 삭제 후 새 게임 상태로 재시작).
+  - 개발 테스트용 `Insert` 키는 치트 패널을 토글한다. 고철·레드코인 지급 버튼은 각각
+    `SimBalance`의 개발 치트 상수만큼 지급하고 즉시 저장·HUD 갱신한다.
   - 유저 노출 문구에는 "틱"을 쓰지 않는다 — 시간은 초 단위로 표기 (GDD 용어 원칙).
 
 ## 5. 저장
@@ -128,6 +169,12 @@ Assets/Scripts/
 - 포맷이 바뀌면 `SaveVersion`을 올리고 `Migrate`가 구버전 세이브를 현재 포맷으로 끌어올린다 —
   **플레이어 진행은 항상 보존**한다. 미래 버전(알 수 없는 포맷)만 새 게임으로 취급.
 - V4 → V5는 기존 시간 순환 상태를 로비 상태로 옮기고 성장·매크로·선택되어 있던 테마를 보존한다.
+- V5 → V6는 정수였던 고철·골드·HP 필드를 레거시 상태로 먼저 읽은 뒤 `BigNumber`로 변환한다.
+  새 저장은 `Mantissa`와 `Tier`를 직렬화하며 기존 수치와 업그레이드 진행을 보존한다.
+- V6 → V7은 자동 실행 간격을 초당 실행 횟수와 누적 충전 방식으로 교체하며 기존 자동 실행 레벨은 보존한다.
+- V7 → V8은 `Zombies + FrontZombieHp`로 압축했던 적 무리를 저장 가능한 `ZombieState[]`로 복원한다.
+- V8 → V9는 기존 고철 기반 `TickLevel + PermanentTickLevel`을 `RedCoinAutoSpeedLevel`로 옮겨 실제 속도를
+  보존하고, 더 이상 선택할 수 없는 `BuyTick` 매크로 블록을 `Tap`으로 교체한다.
 - 저장 시점: 세션 시작·종료, 로비 복귀, 앱 일시정지(`OnApplicationPause`)와 종료. 로드 실패(손상)면 새 게임으로 시작.
 
 ## 6. 테스트
@@ -137,5 +184,7 @@ Assets/Scripts/
 - 보증 항목: 결정론, 로비 정지, 테마 고정, 연속 웨이브, 온라인/오프라인 세션 종료,
   자동 공격(탄약 소모·탄약 없으면 발사 불가·한 발당 최대 한 마리 처치),
   좀비 HP 성장, 탄약 수집, 업그레이드(구매/비용/간격 하한/치명타 확률 상한/치명타 데미지/잔액 부족),
-  매크로 구매 블록(성공/조용한 실패), 슬롯 수 변경 안전성, 로비 복귀 시 성장 보존, 오프라인 상한·성능.
+  매크로 구매 블록(성공/조용한 실패), 슬롯 수 변경 안전성, 로비 복귀 시 성장 보존, 오프라인 상한·성능,
+  큰 수 정규화·연산·알파벳 접미사, 기하 가격 증가, 영구 시작 레벨과 런 가격의 분리,
+  개별 좀비 이동·공격 쿨다운·ID 이벤트와 온라인/오프라인 상태 완전 일치.
 - 에디터 밖 빠른 컴파일 검증: Sim은 유니티 비의존이라 `dotnet build`로 단독 빌드 가능.

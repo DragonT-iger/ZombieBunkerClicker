@@ -16,11 +16,65 @@ namespace ZBD.Core
         public int[] NightSlots; // legacy, Version 0
     }
 
+    [Serializable]
+    sealed class SaveHeader
+    {
+        public int Version;
+    }
+
+    /// <summary>V5 이하의 정수 기반 큰 수 필드를 읽기 위한 전용 레거시 포맷.</summary>
+    [Serializable]
+    sealed class LegacySaveDataV5
+    {
+        public int Version;
+        public LegacyBunkerStateV5 State;
+        public long SavedUnixTime;
+        public int[] Slots;
+        public int[] DaySlots;
+        public int[] NightSlots;
+    }
+
+    [Serializable]
+    struct LegacyBunkerStateV5
+    {
+        public int Day;
+        public SessionTheme Phase;
+        public int TickInPhase;
+        public long TotalTicks;
+        public long SessionTicks;
+        public bool SessionActive;
+        public int Wave;
+        public int WaveSize;
+        public int Scrap;
+        public int Ammo;
+        public int WallHp;
+        public int Zombies;
+        public int Gold;
+        public int RedCoins;
+        public bool Breached;
+        public int FrontZombieHp;
+        public int AttackCharge;
+        public int AttackLevel;
+        public int WallLevel;
+        public int TickLevel;
+        public int AttackSpeedLevel;
+        public int CritLevel;
+        public int CritDamageLevel;
+        public int AmmoLevel;
+        public int ScrapLevel;
+        public int AmmoCapLevel;
+        public int ArmorLevel;
+        public int RegenLevel;
+        public int SlotCursor;
+        public int SlotCapacity;
+        public uint RngState;
+    }
+
     /// <summary>JSON 저장/로드. 경로: persistentDataPath/save.json</summary>
     public static class SaveSystem
     {
         /// <summary>포맷이 호환 불가능하게 바뀔 때 올린다. 구버전 세이브는 Migrate가 끌어올린다.</summary>
-        const int SaveVersion = 5;
+        const int SaveVersion = 9;
 
         static string SavePath => Path.Combine(Application.persistentDataPath, "save.json");
 
@@ -28,10 +82,18 @@ namespace ZBD.Core
         {
             try
             {
+                BunkerState snapshot = state;
+                snapshot.ZombieAgents = new ZombieState[Math.Max(0, state.Zombies)];
+                if (state.ZombieAgents != null)
+                {
+                    int copy = Math.Min(snapshot.ZombieAgents.Length, state.ZombieAgents.Length);
+                    if (copy > 0) Array.Copy(state.ZombieAgents, snapshot.ZombieAgents, copy);
+                }
+
                 var data = new SaveData
                 {
                     Version = SaveVersion,
-                    State = state,
+                    State = snapshot,
                     SavedUnixTime = DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
                     Slots = ToInts(routines.Slots),
                 };
@@ -62,7 +124,13 @@ namespace ZBD.Core
             try
             {
                 if (!File.Exists(SavePath)) return null;
-                var data = JsonUtility.FromJson<SaveData>(File.ReadAllText(SavePath));
+                string json = File.ReadAllText(SavePath);
+                var header = JsonUtility.FromJson<SaveHeader>(json);
+                if (header == null || header.Version > SaveVersion) return null;
+
+                SaveData data = header.Version < 6
+                    ? ConvertLegacy(JsonUtility.FromJson<LegacySaveDataV5>(json))
+                    : JsonUtility.FromJson<SaveData>(json);
                 if (data == null || data.Version > SaveVersion) return null;
                 EnsureSlots(data);
                 if (data.Slots == null || data.Slots.Length == 0) return null;
@@ -98,13 +166,80 @@ namespace ZBD.Core
             if (data.Version < 3) MigrateV2ToV3(data);
             if (data.Version < 4) MigrateV3ToV4(data);
             if (data.Version < 5) MigrateV4ToV5(data);
+            if (data.Version < 6) MigrateV5ToV6(data);
+            if (data.Version < 7) MigrateV6ToV7(data);
+            if (data.Version < 8) MigrateV7ToV8(data);
+            if (data.Version < 9) MigrateV8ToV9(data);
+        }
+
+        static SaveData ConvertLegacy(LegacySaveDataV5 legacy)
+        {
+            if (legacy == null) return null;
+            LegacyBunkerStateV5 s = legacy.State;
+            return new SaveData
+            {
+                Version = legacy.Version,
+                SavedUnixTime = legacy.SavedUnixTime,
+                Slots = legacy.Slots,
+                DaySlots = legacy.DaySlots,
+                NightSlots = legacy.NightSlots,
+                State = new BunkerState
+                {
+                    Day = s.Day,
+                    Phase = s.Phase,
+                    TickInPhase = s.TickInPhase,
+                    TotalTicks = s.TotalTicks,
+                    SessionTicks = s.SessionTicks,
+                    SessionActive = s.SessionActive,
+                    Wave = s.Wave,
+                    WaveSize = s.WaveSize,
+                    Scrap = s.Scrap,
+                    Ammo = s.Ammo,
+                    WallHp = s.WallHp,
+                    Zombies = s.Zombies,
+                    Gold = s.Gold,
+                    RedCoins = s.RedCoins,
+                    Breached = s.Breached,
+                    FrontZombieHp = s.FrontZombieHp,
+                    AttackCharge = s.AttackCharge,
+                    AttackLevel = s.AttackLevel,
+                    WallLevel = s.WallLevel,
+                    TickLevel = s.TickLevel,
+                    AttackSpeedLevel = s.AttackSpeedLevel,
+                    CritLevel = s.CritLevel,
+                    CritDamageLevel = s.CritDamageLevel,
+                    AmmoLevel = s.AmmoLevel,
+                    ScrapLevel = s.ScrapLevel,
+                    AmmoCapLevel = s.AmmoCapLevel,
+                    ArmorLevel = s.ArmorLevel,
+                    RegenLevel = s.RegenLevel,
+                    SlotCursor = s.SlotCursor,
+                    SlotCapacity = s.SlotCapacity,
+                    RngState = s.RngState,
+                }
+            };
         }
 
         /// <summary>현재 밸런스 기준 기본값을 보정한다. 기존 V4 세이브도 새 기본 슬롯 수를 받는다.</summary>
         static void Normalize(SaveData data)
         {
+            data.State.RedCoinAutoSpeedLevel = Math.Max(0,
+                Math.Min(SimBalance.MaxAutoLevel - SimBalance.BaseAutoLevel,
+                    data.State.RedCoinAutoSpeedLevel));
             data.State.SlotCapacity =
                 Math.Max(Math.Max(SimBalance.BaseSlotCapacity, data.State.SlotCapacity), data.Slots.Length);
+
+            if (!data.State.SessionActive || data.State.Breached || data.State.Zombies <= 0)
+            {
+                data.State.Zombies = 0;
+                data.State.ZombieAgents = Array.Empty<ZombieState>();
+                if (data.State.NextZombieId <= 0) data.State.NextZombieId = 1;
+                return;
+            }
+
+            if (data.State.ZombieAgents == null ||
+                data.State.ZombieAgents.Length < data.State.Zombies)
+                Simulator.MigrateLegacyZombies(ref data.State);
         }
 
         /// <summary>
@@ -159,6 +294,47 @@ namespace ZBD.Core
             data.State.FrontZombieHp = 0;
             data.State.WallHp = data.State.MaxWallHp;
             data.Version = 5;
+        }
+
+        /// <summary>V5 → V6: 고철·골드·HP·데미지·가격이 알파벳 단위 BigNumber를 사용한다.</summary>
+        static void MigrateV5ToV6(SaveData data)
+        {
+            data.Version = 6;
+        }
+
+        /// <summary>V6 → V7: 자동 실행 간격을 선형 실행속도와 누적 충전 방식으로 교체한다.</summary>
+        static void MigrateV6ToV7(SaveData data)
+        {
+            data.State.AutoCharge = 0;
+            data.Version = 7;
+        }
+
+        /// <summary>V7 → V8: 숫자 하나였던 좀비 무리를 저장 가능한 개별 AI 상태로 확장한다.</summary>
+        static void MigrateV7ToV8(SaveData data)
+        {
+            Simulator.MigrateLegacyZombies(ref data.State);
+            data.Version = 8;
+        }
+
+        /// <summary>
+        /// V8 → V9: 고철 기반 자동 실행 레벨을 레드코인 상점의 영구 레벨로 옮긴다.
+        /// 기존 속도는 보존하고 폐기된 BuyTick 매크로 블록은 안전한 수동수집으로 교체한다.
+        /// </summary>
+        static void MigrateV8ToV9(SaveData data)
+        {
+            int legacyLevels = Math.Max(0, data.State.TickLevel)
+                + Math.Max(0, data.State.PermanentTickLevel);
+            data.State.RedCoinAutoSpeedLevel = Math.Min(
+                SimBalance.MaxAutoLevel - SimBalance.BaseAutoLevel, legacyLevels);
+            data.State.TickLevel = 0;
+            data.State.PermanentTickLevel = 0;
+
+            for (int i = 0; i < data.Slots.Length; i++)
+            {
+                if (data.Slots[i] == (int)SimCommandType.BuyTick)
+                    data.Slots[i] = (int)SimCommandType.Tap;
+            }
+            data.Version = 9;
         }
 
         public static RoutineConfig ToRoutine(SaveData data)

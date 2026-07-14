@@ -11,7 +11,7 @@ namespace ZBD.Sim
         Tap = 0,            // 수동 수집 (화면 탭) — 기본 블록
         BuyAttack = 1,      // 공격 데미지 업그레이드 버튼
         BuyWall = 2,        // 벙커 체력 업그레이드 버튼
-        BuyTick = 3,        // 자동 실행 틱 업그레이드 버튼
+        BuyTick = 3,        // V8 이하 저장 호환용 폐기 블록. V9 마이그레이션에서 Tap으로 교체
         BuyAttackSpeed = 4, // 공격 속도 업그레이드 버튼
         BuyCrit = 5,        // 치명타 확률 업그레이드 버튼
         BuyAmmo = 6,        // 탄약 수집 업그레이드 버튼

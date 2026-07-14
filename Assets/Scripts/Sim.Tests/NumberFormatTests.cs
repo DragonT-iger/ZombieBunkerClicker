@@ -23,9 +23,9 @@ namespace ZBD.Sim.Tests
         [Test]
         public void Compact_RollsOverToDoubleLetters_AfterZ()
         {
-            // 26번째 단위(z) = 1000^26, long 범위를 넘으므로 접미사 규칙만 직접 검증
-            // 1000^1=a … 1000^6 = f (long 안에서 확인 가능한 최대급 근처)
-            Assert.AreEqual("1f", NumberFormat.Compact(1_000_000_000_000_000_000L));
+            Assert.AreEqual("1z", NumberFormat.Compact(new BigNumber(1d, 26)));
+            Assert.AreEqual("1aa", NumberFormat.Compact(new BigNumber(1d, 27)));
+            Assert.AreEqual("10ab", NumberFormat.Compact(new BigNumber(10d, 28)));
         }
 
         [Test]

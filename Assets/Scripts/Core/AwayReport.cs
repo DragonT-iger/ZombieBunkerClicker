@@ -11,7 +11,7 @@ namespace ZBD.Core
         int _endedWave;
         int _macroExecutions;
         int _macroFailures;
-        int _goldEarned;
+        BigNumber _goldEarned;
         int _redCoinsEarned;
 
         public void Log(in SimEvent e)
@@ -25,7 +25,7 @@ namespace ZBD.Core
                     break;
                 case SimEventType.MacroExecuted: _macroExecutions++; break;
                 case SimEventType.MacroFailed: _macroFailures++; break;
-                case SimEventType.GoldEarned: _goldEarned += e.Value; break;
+                case SimEventType.GoldEarned: _goldEarned += e.Amount; break;
                 case SimEventType.RedCoinsEarned: _redCoinsEarned += e.Value; break;
             }
         }
@@ -34,7 +34,7 @@ namespace ZBD.Core
         {
             var lines = new List<string>
             {
-                $"부재 시간: {elapsedSeconds / 3600}시간 {elapsedSeconds % 3600 / 60}분",
+                $"진행 시간: {elapsedSeconds / 3600}시간 {elapsedSeconds % 3600 / 60}분 {elapsedSeconds % 60}초",
                 _macroFailures > 0
                     ? $"자동 실행: {_macroExecutions}회 (고철 부족 실패 {_macroFailures}회)"
                     : $"자동 실행: {_macroExecutions}회"
@@ -44,8 +44,8 @@ namespace ZBD.Core
             if (_goldEarned > 0)
             {
                 lines.Add(_redCoinsEarned > 0
-                    ? $"골드 +{_goldEarned} · 레드코인 +{_redCoinsEarned} 획득 (강화 초기화됨)"
-                    : $"골드 +{_goldEarned} 획득 (강화 초기화됨)");
+                    ? $"골드 +{NumberFormat.Compact(_goldEarned)} · 레드코인 +{_redCoinsEarned} 획득 (강화 초기화됨)"
+                    : $"골드 +{NumberFormat.Compact(_goldEarned)} 획득 (강화 초기화됨)");
             }
             return lines;
         }

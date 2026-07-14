@@ -6,17 +6,24 @@ namespace ZBD.Sim
         /// <summary>1초당 틱 수. 오프라인 경과 초 → 틱 변환과 UI 초 표시에 사용.</summary>
         public const int TicksPerSecond = 10;
 
-        /// <summary>매크로 슬롯 자동 실행 기본 간격 (틱, 2초). 틱 업그레이드로 단축.</summary>
-        public const int CommandInterval = 20;
+        // 자동 실행 속도. 표시 Lv5의 초당 0.5회부터 Lv100의 초당 10회까지 Lv당 0.1회씩 증가한다.
+        public const int AutoRateScale = 10;
+        public const int BaseAutoLevel = 5;
+        public const int AutoRatePerLevel = 1;      // 표시 Lv당 +초당 0.1회
+        public const int MaxAutoLevel = 100;
+        public const int AutoChargeThreshold = TicksPerSecond * AutoRateScale;
 
-        /// <summary>틱 업그레이드 Lv당 자동 실행 간격 단축량 (틱).</summary>
-        public const int AutoTicksPerLevel = 2;
-
-        /// <summary>자동 실행 간격 하한 (1틱, 0.1초) — 시뮬 틱 해상도의 한계.</summary>
-        public const int MinAutoInterval = 1;
-
-        /// <summary>좀비가 벽을 공격하는 간격 (틱, 밤에만. 5초).</summary>
-        public const int ZombieAttackInterval = 50;
+        // 개별 좀비 AI. 월드 위치는 부동소수점 누적 오차 없이 1/1000 단위 정수 반지름으로 진행한다.
+        public const int ZombieSpawnRadiusMinMilli = 7000;
+        public const int ZombieSpawnRadiusMaxMilli = 10000;
+        public const int ZombieStopRadiusMinMilli = 1750;
+        public const int ZombieStopRadiusMaxMilli = 2250;
+        public const int ZombieWalkPerTickMilli = 200; // 초속 2.0, 틱당 0.2
+        public const int ZombieInitialAttackDelayMaxTicks = 50; // 도착 후 첫 공격까지 0.1~5초
+        public const int ZombieAttackInterval = 100; // 일반 좀비: 10초마다 1회
+        public const int BossAttackInterval = 50;    // 보스: 5초마다 1회
+        public const int ZombieAttackDamage = 1;     // 웨이브 1의 개별 공격 피해
+        public const double ZombieAttackDamageGrowthPerWave = 1.20; // 웨이브마다 x1.20
 
         /// <summary>시작 시 보유(언락된) 매크로 슬롯 수.</summary>
         public const int BaseSlotCapacity = 12;
@@ -33,7 +40,7 @@ namespace ZBD.Sim
         public const int WallRegenPerLevel = 1;
 
         /// <summary>새 게임·사망 리셋 시 시작 고철.</summary>
-        public const int StartingScrap = 10;
+        public const int StartingScrap = 0;
 
         /// <summary>수동 수집(화면 탭) 1회 획득 고철 — 직접 탭과 Tap 블록이 공유.</summary>
         public const int TapScrapGain = 2;
@@ -48,15 +55,15 @@ namespace ZBD.Sim
         public const int MaxAttackRate = 100;         // 상한: 초당 10발 (틱당 1발 = 틱 해상도 한계)
         public const int AttackAmmoCost = 1;
 
-        // 좀비 개체 HP (웨이브가 갈수록 단계적으로 강해짐)
+        // 좀비 개체 HP. 마릿수 대신 HP가 웨이브마다 지수적으로 증가한다.
         public const int ZombieBaseHp = 1;
-        public const int ZombieHpPerWaves = 4; // 이 웨이브 수마다 HP +1
+        public const double ZombieHpGrowthPerWave = 1.20; // 웨이브마다 x1.20
 
         // 치명타 (발사 데미지에 배수)
         public const int CritChancePerLevel = 5;         // %p / Lv
-        public const int CritChanceCap = 50;             // %
-        public const int BaseCritDamagePercent = 200;    // 기본 배수 (200 = x2)
-        public const int CritDamagePercentPerLevel = 50; // Lv당 +50%p
+        public const int CritChanceCap = 100;           // %
+        public const int BaseCritDamagePercent = 100;   // 기본 배수 (100 = x1)
+        public const int CritDamagePercentPerLevel = 5; // Lv당 +5%p
 
         // 탄약 배달 (주기적으로 배달이 도착해 보유 상한까지 채운다)
         // 배달량·보유 상한 모두 300이 천장 — 최대 소모 속도(초당 10발 x 30초)와 일치시켜
@@ -73,20 +80,32 @@ namespace ZBD.Sim
         public const int WallHpPerLevel = 25;
         public const int AttackUpgradeBaseCost = 15;
         public const int WallUpgradeBaseCost = 20;
-        public const int TickUpgradeBaseCost = 40;
         public const int AttackSpeedUpgradeBaseCost = 30;
         public const int CritUpgradeBaseCost = 35;
         public const int CritDamageUpgradeBaseCost = 45;
         public const int AmmoUpgradeBaseCost = 25;
-        public const int ScrapUpgradeBaseCost = 10;
+        /// <summary>고철 수집 강화 1회를 구매하는 데 필요한 현재 수집량 기준 탭 횟수.</summary>
+        public const int ScrapUpgradeTapCount = 10;
         public const int AmmoCapUpgradeBaseCost = 20;
         public const int ArmorUpgradeBaseCost = 30;
         public const int RegenUpgradeBaseCost = 35;
 
-        // 연속 웨이브
-        public const int WaveBase = 4;
-        public const int WaveGrowthPerWave = 2;
-        public const int WaveRandomRange = 3;
+        // 런 업그레이드 가격 증가율. 가격 = 기본 가격 × 증가율^현재 런 레벨.
+        // 영구 시작 레벨은 이 가격 지수에 포함하지 않는다.
+        public const double AttackUpgradeCostGrowth = 1.20;
+        public const double WallUpgradeCostGrowth = 1.20;
+        public const double AttackSpeedUpgradeCostGrowth = 1.28;
+        public const double CritUpgradeCostGrowth = 1.25;
+        public const double CritDamageUpgradeCostGrowth = 1.22;
+        public const double AmmoUpgradeCostGrowth = 1.25;
+        public const double AmmoCapUpgradeCostGrowth = 1.22;
+        public const double ArmorUpgradeCostGrowth = 1.25;
+        public const double RegenUpgradeCostGrowth = 1.22;
+
+        // 연속 웨이브. 초반에는 적게 시작해 웨이브마다 늘리고 최대 30마리에서 제한한다.
+        public const int StartingZombiesPerWave = 3;
+        public const int ZombiesAddedPerWave = 3;
+        public const int MaxZombiesPerWave = 30;
         /// <summary>웨이브 시간 제한 (틱, 30초). 다 못 잡아도 다음 웨이브가 남은 좀비 위로 합류한다.</summary>
         public const int WaveDurationTicks = 300;
 
@@ -95,13 +114,24 @@ namespace ZBD.Sim
         /// <summary>보스 HP = 대체된 일반 웨이브의 총 HP x 이 배수.</summary>
         public const int BossHpMultiplier = 2;
 
-        // 메타 화폐 (사망 보상 — 일반 강화와 달리 사망해도 유지)
-        /// <summary>벽 붕괴 시 도달 웨이브당 획득 골드.</summary>
-        public const int GoldPerWaveOnDeath = 1;
-        /// <summary>레드코인 1개를 얻는 데 필요한 도달 웨이브 수 (희귀 화폐 — 웨이브 ÷ 이 값).</summary>
-        public const int WavesPerRedCoinOnDeath = 10;
+        // 메타 화폐. 완료한 각 웨이브의 골드 가치는 지수 성장하며 벽 붕괴 때 합산 정산한다.
+        public const int GoldBasePerClearedWave = 1;
+        public const double GoldGrowthPerClearedWave = 1.20;
+        public const int PermanentUpgradeGoldBaseCost = 1;
+        public const double PermanentUpgradeGoldCostGrowth = 1.50;
 
         // 오프라인 진행 상한
         public const int OfflineCapSeconds = 24 * 60 * 60;
+
+        /// <summary>레드코인 상점의 빠른 테스트 1회당 시뮬레이션 시간.</summary>
+        public const int AutomationShopSimulationSeconds = 60 * 60;
+
+        // 레드코인 상점: 레드코인으로 구매하는 영구 자동 실행 속도.
+        public const int AutoExecutionRedCoinBaseCost = 1;
+        public const double AutoExecutionRedCoinCostGrowth = 1.20;
+
+        /// <summary>개발 치트 버튼 1회당 지급하는 고철. 고웨이브·고레벨 밸런스 테스트용 초대량이다.</summary>
+        public static readonly BigNumber DeveloperCheatScrapAmount = new BigNumber(999d, 100);
+        public const int DeveloperCheatRedCoinAmount = 1_000_000_000;
     }
 }

@@ -9,25 +9,25 @@ namespace ZBD.Sim
     /// </summary>
     public static class NumberFormat
     {
+        public static string Compact(BigNumber value)
+        {
+            value = value.Normalized();
+            if (value.Mantissa < 0d) return "-" + Compact(-value);
+            if (value.Tier == 0) return FormatDigits(value.Mantissa);
+            return FormatDigits(value.Mantissa) + Suffix(value.Tier);
+        }
+
         public static string Compact(long value)
         {
-            if (value < 0) return "-" + Compact(-value);
-            if (value < 1000) return value.ToString(CultureInfo.InvariantCulture);
+            return Compact(new BigNumber(value));
+        }
 
-            int tier = 0;
-            double mantissa = value;
-            while (mantissa >= 1000d)
-            {
-                mantissa /= 1000d;
-                tier++;
-            }
-
-            string digits;
-            if (mantissa >= 100d) digits = ((int)mantissa).ToString(CultureInfo.InvariantCulture);
-            else if (mantissa >= 10d) digits = (System.Math.Floor(mantissa * 10d) / 10d).ToString("0.#", CultureInfo.InvariantCulture);
-            else digits = (System.Math.Floor(mantissa * 100d) / 100d).ToString("0.##", CultureInfo.InvariantCulture);
-
-            return digits + Suffix(tier);
+        static string FormatDigits(double value)
+        {
+            if (value >= 100d) return System.Math.Floor(value).ToString("0", CultureInfo.InvariantCulture);
+            if (value >= 10d)
+                return (System.Math.Floor(value * 10d) / 10d).ToString("0.#", CultureInfo.InvariantCulture);
+            return (System.Math.Floor(value * 100d) / 100d).ToString("0.##", CultureInfo.InvariantCulture);
         }
 
         /// <summary>tier(1부터) → a, b, … z, aa, ab … (엑셀 열 이름과 같은 방식).</summary>

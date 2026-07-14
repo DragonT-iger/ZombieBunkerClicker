@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System;
 using NUnit.Framework;
 using ZBD.Sim;
 
@@ -19,12 +20,34 @@ namespace ZBD.Sim.Tests
         static BunkerState NewSession(uint seed, SessionTheme theme = SessionTheme.Day) =>
             Simulator.StartSession(BunkerState.NewGame(seed), theme, NullSimLogger.Instance);
 
+        static void RebuildZombies(ref BunkerState s, int count, BigNumber frontHp = default(BigNumber))
+        {
+            s.Zombies = count;
+            s.FrontZombieHp = frontHp;
+            s.ZombieAgents = null;
+            Simulator.MigrateLegacyZombies(ref s);
+        }
+
+        static void ReadyAllZombiesToAttack(ref BunkerState s)
+        {
+            for (int i = 0; i < s.Zombies; i++)
+            {
+                s.ZombieAgents[i].RadiusMilli = s.ZombieAgents[i].StopRadiusMilli;
+                s.ZombieAgents[i].AttackCooldownTicks = 1;
+            }
+        }
+
         sealed class RecordingLogger : ISimLogger
         {
             public int MacroFailedCount;
             public int LastMacroFailedSlot = -1;
             public int MacroExecutedCount;
             public int LastMacroExecutedSlot = -1;
+            public int WallHitCount;
+            public int LastWallHitZombieId = -1;
+            public BigNumber LastWallHitDamage;
+            public int GoldEarnedCount;
+            public int RedCoinsEarnedCount;
 
             public void Log(in SimEvent e)
             {
@@ -38,6 +61,14 @@ namespace ZBD.Sim.Tests
                     MacroFailedCount++;
                     LastMacroFailedSlot = e.Value;
                 }
+                else if (e.Type == SimEventType.WallDamaged)
+                {
+                    WallHitCount++;
+                    LastWallHitZombieId = e.Value;
+                    LastWallHitDamage = e.Amount;
+                }
+                else if (e.Type == SimEventType.GoldEarned) GoldEarnedCount++;
+                else if (e.Type == SimEventType.RedCoinsEarned) RedCoinsEarnedCount++;
             }
         }
 
@@ -74,8 +105,105 @@ namespace ZBD.Sim.Tests
             Assert.IsTrue(s.SessionActive);
             Assert.AreEqual(SessionTheme.Night, s.Theme);
             Assert.AreEqual(1, s.Wave);
-            Assert.Greater(s.Zombies, 0);
+            Assert.AreEqual(3, s.Zombies);
+            Assert.AreEqual(Simulator.ZombieCountForWave(s.Wave), s.Zombies);
             Assert.AreEqual(s.Zombies, s.WaveSize);
+            Assert.GreaterOrEqual(s.ZombieAgents.Length, s.Zombies);
+            for (int i = 0; i < s.Zombies; i++)
+            {
+                Assert.Greater(s.ZombieAgents[i].Id, 0);
+                Assert.Greater(s.ZombieAgents[i].RadiusMilli, s.ZombieAgents[i].StopRadiusMilli);
+                Assert.Greater(s.ZombieAgents[i].AttackCooldownTicks, 0);
+            }
+        }
+
+        [Test]
+        public void NormalWave_SpawnCountRampsByThree_AndCapsAtThirty()
+        {
+            var s = NewSession(1, SessionTheme.Day);
+            Assert.AreEqual(3, Simulator.ZombieCountForWave(1));
+            Assert.AreEqual(6, Simulator.ZombieCountForWave(2));
+            Assert.AreEqual(27, Simulator.ZombieCountForWave(9));
+            Assert.AreEqual(30, Simulator.ZombieCountForWave(10));
+            Assert.AreEqual(30, Simulator.ZombieCountForWave(100));
+            Assert.AreEqual(Simulator.ZombieCountForWave(1), s.Zombies);
+
+            s.Zombies = 0;
+            s.ZombieAgents = Array.Empty<ZombieState>();
+            s.Wave = 100;
+            s.TickInPhase = SimBalance.WaveDurationTicks - 1;
+
+            s = Simulator.Tick(s, TapOnlyRoutine(), SimMode.Online, NullSimLogger.Instance);
+
+            Assert.AreEqual(101, s.Wave);
+            Assert.AreEqual(SimBalance.MaxZombiesPerWave, s.Zombies);
+        }
+
+        [Test]
+        public void ZombieMovement_IsDeterministic_PerTick()
+        {
+            var s = NewSession(42);
+            int[] before = new int[s.Zombies];
+            for (int i = 0; i < s.Zombies; i++) before[i] = s.ZombieAgents[i].RadiusMilli;
+
+            s = Simulator.Tick(s, TapOnlyRoutine(), SimMode.Online, NullSimLogger.Instance);
+
+            for (int i = 0; i < s.Zombies; i++)
+                Assert.AreEqual(before[i] - SimBalance.ZombieWalkPerTickMilli,
+                    s.ZombieAgents[i].RadiusMilli);
+        }
+
+        [Test]
+        public void Zombies_HitWallIndividually_OnTheirOwnCooldowns()
+        {
+            var s = NewSession(7);
+            RebuildZombies(ref s, 2);
+            s.Ammo = 0;
+            s.WallHp = 100;
+            for (int i = 0; i < s.Zombies; i++)
+                s.ZombieAgents[i].RadiusMilli = s.ZombieAgents[i].StopRadiusMilli;
+            s.ZombieAgents[0].AttackCooldownTicks = 1;
+            s.ZombieAgents[1].AttackCooldownTicks = 3;
+            int firstId = s.ZombieAgents[0].Id;
+            int secondId = s.ZombieAgents[1].Id;
+            var log = new RecordingLogger();
+
+            s = Simulator.Tick(s, TapOnlyRoutine(), SimMode.Online, log);
+            Assert.AreEqual(1, log.WallHitCount);
+            Assert.AreEqual(firstId, log.LastWallHitZombieId);
+            Assert.AreEqual(new BigNumber(99), s.WallHp);
+
+            s = Simulator.Tick(s, TapOnlyRoutine(), SimMode.Online, log);
+            Assert.AreEqual(1, log.WallHitCount);
+
+            s = Simulator.Tick(s, TapOnlyRoutine(), SimMode.Online, log);
+            Assert.AreEqual(2, log.WallHitCount);
+            Assert.AreEqual(secondId, log.LastWallHitZombieId);
+            Assert.AreEqual(new BigNumber(98), s.WallHp);
+        }
+
+        [Test]
+        public void OnlineAndOfflineTicks_ProduceIdenticalZombieState()
+        {
+            var online = NewSession(99);
+            var offline = online;
+            var routine = TapOnlyRoutine();
+
+            online = RunTicks(online, routine, 250, SimMode.Online);
+            offline = RunTicks(offline, routine, 250, SimMode.Offline);
+
+            Assert.AreEqual(online.TotalTicks, offline.TotalTicks);
+            Assert.AreEqual(online.WallHp, offline.WallHp);
+            Assert.AreEqual(online.Zombies, offline.Zombies);
+            Assert.AreEqual(online.RngState, offline.RngState);
+            for (int i = 0; i < online.Zombies; i++)
+            {
+                Assert.AreEqual(online.ZombieAgents[i].Id, offline.ZombieAgents[i].Id);
+                Assert.AreEqual(online.ZombieAgents[i].Hp, offline.ZombieAgents[i].Hp);
+                Assert.AreEqual(online.ZombieAgents[i].RadiusMilli, offline.ZombieAgents[i].RadiusMilli);
+                Assert.AreEqual(online.ZombieAgents[i].AttackCooldownTicks,
+                    offline.ZombieAgents[i].AttackCooldownTicks);
+            }
         }
 
         [Test]
@@ -110,14 +238,15 @@ namespace ZBD.Sim.Tests
             s.WallHp = 100000; // 벽이 뚫리지 않게 (WallHp는 int 필드라 직접 세팅 가능)
             s.WallLevel = 10000;
             int remaining = s.Zombies;
-            s.FrontZombieHp = 1; // 맨 앞 좀비가 데미지를 입은 상태
+            for (int i = 0; i < s.Zombies; i++) s.ZombieAgents[i].Hp = 1;
+            s.FrontZombieHp = 1; // 가장 가까운 좀비가 데미지를 입은 상태
             s.TickInPhase = SimBalance.WaveDurationTicks - 1;
 
             s = Simulator.Tick(s, TapOnlyRoutine(), SimMode.Online, NullSimLogger.Instance);
 
             Assert.AreEqual(2, s.Wave, "제한 시간이 지나면 좀비가 남아 있어도 다음 웨이브가 와야 함");
             Assert.Greater(s.Zombies, remaining, "새 웨이브는 남은 좀비 위에 합류해야 함");
-            Assert.AreEqual(1, s.FrontZombieHp, "시간 초과 전환에서 맨 앞 좀비의 남은 HP는 유지돼야 함");
+            Assert.AreEqual(new BigNumber(1), s.FrontZombieHp, "시간 초과 전환에서 맨 앞 좀비의 남은 HP는 유지돼야 함");
             Assert.AreEqual(0, s.TickInPhase, "웨이브 타이머는 리셋돼야 함");
         }
 
@@ -164,16 +293,11 @@ namespace ZBD.Sim.Tests
             Assert.AreEqual(1, s.Zombies, "보스 웨이브는 일반 무리 대신 한 마리만 나와야 함");
             Assert.AreEqual(1, s.WaveSize);
 
-            // 보스 HP = 대체된 일반 웨이브의 총 HP x 배수 (랜덤 폭 범위 내)
-            int unitHp = s.CurrentZombieHp;
-            int minCount = SimBalance.WaveBase + s.Wave * SimBalance.WaveGrowthPerWave;
-            int maxCount = minCount + SimBalance.WaveRandomRange - 1;
-            Assert.GreaterOrEqual(s.FrontZombieHp,
-                minCount * unitHp * SimBalance.BossHpMultiplier,
-                "보스 HP는 대체된 웨이브 총 HP의 배수 이상이어야 함");
-            Assert.LessOrEqual(s.FrontZombieHp,
-                maxCount * unitHp * SimBalance.BossHpMultiplier,
-                "보스 HP는 랜덤 폭 상한을 넘지 않아야 함");
+            // 보스 HP = 해당 웨이브 일반 좀비 마릿수의 총 HP x 배수
+            BigNumber unitHp = s.CurrentZombieHp;
+            Assert.AreEqual(
+                Simulator.ZombieCountForWave(s.Wave) * unitHp * SimBalance.BossHpMultiplier,
+                s.FrontZombieHp);
         }
 
         [Test]
@@ -190,8 +314,14 @@ namespace ZBD.Sim.Tests
             s = Simulator.Tick(s, TapOnlyRoutine(), SimMode.Online, NullSimLogger.Instance);
 
             Assert.AreEqual(8, s.Zombies, "보스는 남은 좀비 위에 한 마리로 합류해야 함");
-            Assert.Greater(s.FrontZombieHp, s.CurrentZombieHp,
-                "합류 시에도 맨 앞 슬롯에는 보스 HP가 실려야 함");
+            bool foundBoss = false;
+            for (int i = 0; i < s.Zombies; i++)
+            {
+                if (!s.ZombieAgents[i].IsBoss) continue;
+                foundBoss = true;
+                Assert.IsTrue(s.ZombieAgents[i].Hp > s.CurrentZombieHp);
+            }
+            Assert.IsTrue(foundBoss, "남은 일반 좀비와 별도로 보스 개체가 합류해야 함");
         }
 
         [Test]
@@ -219,7 +349,7 @@ namespace ZBD.Sim.Tests
             var start = NewSession(7);
             var s = RunTicks(start, r, start.AutoInterval);
 
-            Assert.Greater(s.Scrap, start.Scrap);
+            Assert.IsTrue(s.Scrap > start.Scrap);
         }
 
         [Test]
@@ -268,36 +398,54 @@ namespace ZBD.Sim.Tests
         }
 
         [Test]
-        public void Breach_AwardsGoldAndRedCoins_AndResetsUpgradeLevels()
+        public void Breach_AwardsExponentialGold_DoesNotAwardRedCoins_AndResetsUpgradeLevels()
         {
             var s = NewSession(3);
             s.WallHp = 1;
             s.Ammo = 500;
             s.Scrap = 777;
-            s.Zombies = 10;
             s.Wave = 25;
             s.AttackLevel = 5;
+            s.PermanentAttackLevel = 2;
             s.WallLevel = 3;
             s.ArmorLevel = 2;
             s.AmmoCapLevel = 10;
             s.Gold = 3;
             s.RedCoins = 1;
-            s.TickInPhase = SimBalance.ZombieAttackInterval - 1;
+            s.RedCoinAutoSpeedLevel = 4;
+            ReadyAllZombiesToAttack(ref s);
+            var log = new RecordingLogger();
 
-            s = Simulator.Tick(s, TapOnlyRoutine(), SimMode.Online, NullSimLogger.Instance);
+            s = Simulator.Tick(s, TapOnlyRoutine(), SimMode.Online, log);
 
             Assert.IsTrue(s.Breached);
-            Assert.AreEqual(3 + 25 * SimBalance.GoldPerWaveOnDeath, s.Gold,
-                "골드는 도달 웨이브에 비례해 누적돼야 함");
-            Assert.AreEqual(1 + 25 / SimBalance.WavesPerRedCoinOnDeath, s.RedCoins,
-                "레드코인은 도달 웨이브 구간마다 1개씩 누적돼야 함");
+            Assert.AreEqual(new BigNumber(3) + Simulator.GoldRewardForClearedWaves(24), s.Gold,
+                "진행 중인 25웨이브를 제외한 완료 웨이브 24개의 지수 보상을 받아야 함");
+            Assert.AreEqual(1, s.RedCoins, "일반 사망은 기존 레드코인 보유량을 바꾸지 않아야 함");
+            Assert.AreEqual(4, s.RedCoinAutoSpeedLevel,
+                "레드코인 자동 실행 속도는 사망해도 유지돼야 함");
+            Assert.AreEqual(0.9d, s.AutoExecutionsPerSecond, 0.000001d);
+            Assert.AreEqual(1, log.GoldEarnedCount);
+            Assert.AreEqual(0, log.RedCoinsEarnedCount);
             Assert.AreEqual(0, s.AttackLevel, "사망 시 일반 강화는 초기화돼야 함");
+            Assert.AreEqual(2, s.PermanentAttackLevel, "사망해도 영구 시작 레벨은 유지돼야 함");
+            Assert.AreEqual(new BigNumber(SimBalance.BaseAttackPower + 2), s.AttackPower);
             Assert.AreEqual(0, s.WallLevel);
             Assert.AreEqual(0, s.ArmorLevel);
             Assert.AreEqual(0, s.AmmoCapLevel);
-            Assert.AreEqual(SimBalance.StartingScrap, s.Scrap, "사망 시 고철은 시작값으로 초기화돼야 함");
+            Assert.AreEqual(new BigNumber(SimBalance.StartingScrap), s.Scrap, "사망 시 고철은 시작값으로 초기화돼야 함");
             Assert.AreEqual(SimBalance.BaseAmmoCap, s.Ammo, "사망 시 탄약은 기본 상한 가득(20/20)으로 초기화돼야 함");
             Assert.AreEqual(SimBalance.BaseAmmoCap, s.MaxAmmo);
+        }
+
+        [Test]
+        public void GoldReward_IsGeometricSum_AndRequiresAtLeastOneClearedWave()
+        {
+            Assert.AreEqual(BigNumber.Zero, Simulator.GoldRewardForClearedWaves(0));
+            Assert.AreEqual(new BigNumber(1), Simulator.GoldRewardForClearedWaves(1));
+            Assert.AreEqual(new BigNumber(3), Simulator.GoldRewardForClearedWaves(2));
+            Assert.IsTrue(Simulator.GoldRewardForClearedWaves(20) >
+                Simulator.GoldRewardForClearedWaves(10) * 2d);
         }
 
         [Test]
@@ -308,14 +456,13 @@ namespace ZBD.Sim.Tests
             var s = NewSession(3);
             s.WallHp = 1;
             s.Ammo = 0; // 자동 공격도 못 하게
-            s.Zombies = 10;
-            s.TickInPhase = SimBalance.ZombieAttackInterval - 1;
+            ReadyAllZombiesToAttack(ref s);
 
             s = RunTicks(s, r, 1, SimMode.Online);
 
             Assert.IsTrue(s.Breached);
             Assert.IsFalse(s.SessionActive);
-            Assert.AreEqual(0, s.WallHp);
+            Assert.AreEqual(BigNumber.Zero, s.WallHp);
             Assert.AreEqual(0, s.Zombies);
         }
 
@@ -326,14 +473,30 @@ namespace ZBD.Sim.Tests
             var s = NewSession(3);
             s.WallHp = 1;
             s.Ammo = 0;
-            s.Zombies = 10;
-            s.TickInPhase = SimBalance.ZombieAttackInterval - 1;
+            ReadyAllZombiesToAttack(ref s);
 
             s = RunTicks(s, r, 1, SimMode.Offline);
 
             Assert.IsTrue(s.Breached);
             Assert.IsFalse(s.SessionActive, "오프라인에서도 벽이 무너지면 세션이 종료되어야 함");
-            Assert.AreEqual(0, s.WallHp);
+            Assert.AreEqual(BigNumber.Zero, s.WallHp);
+        }
+
+        [Test]
+        public void AutomationShopHourSimulation_StopsAtBreachTick()
+        {
+            var s = NewSession(3);
+            s.WallHp = 1;
+            s.Ammo = 0;
+            ReadyAllZombiesToAttack(ref s);
+            long beforeTicks = s.TotalTicks;
+
+            s = Simulator.Run(s, TapOnlyRoutine(),
+                SimBalance.AutomationShopSimulationSeconds, NullSimLogger.Instance);
+
+            Assert.IsTrue(s.Breached);
+            Assert.AreEqual(1, s.TotalTicks - beforeTicks,
+                "1시간을 요청해도 벽이 무너지면 해당 틱에서 시뮬레이션이 멈춰야 함");
         }
 
         [Test]
@@ -438,7 +601,7 @@ namespace ZBD.Sim.Tests
         public void AmmoGatherAndCap_AreCappedAtDeliveryCeiling()
         {
             var s = BunkerState.NewGame(1);
-            s.Scrap = 100000000;
+            s.Scrap = new BigNumber(999d, 100);
 
             for (int i = 0; i < 300; i++) Upgrades.TryBuy(ref s, UpgradeKind.AmmoGather);
             for (int i = 0; i < 300; i++) Upgrades.TryBuy(ref s, UpgradeKind.AmmoCap);
@@ -478,46 +641,43 @@ namespace ZBD.Sim.Tests
         {
             var s = BunkerState.NewGame(1);
             s.Scrap = 1000;
-            int before = s.TapGain;
+            BigNumber before = s.TapGain;
 
             Assert.IsTrue(Upgrades.TryBuy(ref s, UpgradeKind.ScrapGain));
             Assert.AreEqual(before + SimBalance.TapScrapPerLevel, s.TapGain);
 
             // 매크로 Tap 블록도 같은 획득량을 써야 함
             s = Simulator.StartSession(s, SessionTheme.Day, NullSimLogger.Instance);
-            int scrapBefore = s.Scrap;
+            BigNumber scrapBefore = s.Scrap;
             s = RunTicks(s, TapOnlyRoutine(), s.AutoInterval);
             Assert.AreEqual(scrapBefore + s.TapGain, s.Scrap);
         }
 
         [Test]
-        public void Armor_ReducesWallDamageByPercent_ButMinimumOneRemains()
+        public void Armor_ReducesEachZombieHitByPercent()
         {
             var s = NewSession(1, SessionTheme.Night);
-            s.TickInPhase = SimBalance.ZombieAttackInterval - 1; // 다음 틱에 좀비 공격
-            s.Zombies = 10; // 기본 피해 5
-            s.Ammo = 0;     // 자동 공격 배제
+            s.Ammo = 0;
             s.ArmorLevel = 10; // 20% 감소
-            int hpBefore = s.WallHp;
+            ReadyAllZombiesToAttack(ref s);
+            for (int i = 1; i < s.Zombies; i++) s.ZombieAgents[i].AttackCooldownTicks = 2;
+            BigNumber hpBefore = s.WallHp;
+            var log = new RecordingLogger();
 
-            s = Simulator.Tick(s, TapOnlyRoutine(), SimMode.Online, NullSimLogger.Instance);
-            Assert.AreEqual(hpBefore - 5 * (100 - s.ArmorPercent) / 100, s.WallHp);
+            s = Simulator.Tick(s, TapOnlyRoutine(), SimMode.Online, log);
+            Assert.AreEqual(hpBefore - 0.8d, s.WallHp);
+            Assert.AreEqual(1, log.WallHitCount);
+            Assert.AreEqual(new BigNumber(0.8d), log.LastWallHitDamage);
 
-            // 아무리 올려도 감소율은 상한에 묶인다 — 불사 불가
+            // 방어력 상한에서도 개별 타격은 0이 되지 않는다.
             s.ArmorLevel = 1000;
             Assert.AreEqual(SimBalance.ArmorPercentCap, s.ArmorPercent);
             Assert.IsTrue(Upgrades.IsMaxed(in s, UpgradeKind.Armor));
-            s.TickInPhase = SimBalance.ZombieAttackInterval - 1;
+            s.ZombieAgents[0].AttackCooldownTicks = 1;
+            for (int i = 1; i < s.Zombies; i++) s.ZombieAgents[i].AttackCooldownTicks = 2;
             hpBefore = s.WallHp;
             s = Simulator.Tick(s, TapOnlyRoutine(), SimMode.Online, NullSimLogger.Instance);
-            Assert.AreEqual(hpBefore - 5 * (100 - SimBalance.ArmorPercentCap) / 100, s.WallHp);
-
-            // %감소로 0이 되어도 최소 1은 들어온다
-            s.Zombies = 1; // 기본 피해 1
-            s.TickInPhase = SimBalance.ZombieAttackInterval - 1;
-            hpBefore = s.WallHp;
-            s = Simulator.Tick(s, TapOnlyRoutine(), SimMode.Online, NullSimLogger.Instance);
-            Assert.AreEqual(hpBefore - 1, s.WallHp);
+            Assert.AreEqual(hpBefore - 0.4d, s.WallHp);
         }
 
         [Test]
@@ -544,14 +704,87 @@ namespace ZBD.Sim.Tests
         {
             var s = BunkerState.NewGame(1);
             s.Scrap = 100;
-            int before = s.AttackPower;
-            int cost = Upgrades.Cost(in s, UpgradeKind.Attack);
+            BigNumber before = s.AttackPower;
+            BigNumber cost = Upgrades.Cost(in s, UpgradeKind.Attack);
 
             bool bought = Upgrades.TryBuy(ref s, UpgradeKind.Attack);
 
             Assert.IsTrue(bought);
             Assert.AreEqual(100 - cost, s.Scrap);
             Assert.AreEqual(before + 1, s.AttackPower);
+        }
+
+        [Test]
+        public void UpgradeCost_GrowsGeometrically_FromRunLevel()
+        {
+            var s = BunkerState.NewGame(1);
+            s.Scrap = 1000;
+            BigNumber first = Upgrades.Cost(in s, UpgradeKind.Attack);
+
+            Assert.IsTrue(Upgrades.TryBuy(ref s, UpgradeKind.Attack));
+            BigNumber second = Upgrades.Cost(in s, UpgradeKind.Attack);
+
+            Assert.AreEqual(new BigNumber(SimBalance.AttackUpgradeBaseCost), first);
+            Assert.AreEqual(
+                (new BigNumber(SimBalance.AttackUpgradeBaseCost)
+                    * SimBalance.AttackUpgradeCostGrowth).Ceiling(),
+                second);
+            Assert.IsTrue(second > first);
+        }
+
+        [Test]
+        public void ScrapGainCost_AlwaysEqualsTenCurrentTaps()
+        {
+            var s = BunkerState.NewGame(1);
+
+            Assert.AreEqual(BigNumber.Zero, s.Scrap);
+            for (int level = 0; level < 5; level++)
+            {
+                BigNumber cost = Upgrades.Cost(in s, UpgradeKind.ScrapGain);
+                Assert.AreEqual(s.TapGain * 10, cost);
+
+                for (int tap = 0; tap < 10; tap++) s.Scrap += s.TapGain;
+
+                Assert.AreEqual(cost, s.Scrap);
+                Assert.IsTrue(Upgrades.TryBuy(ref s, UpgradeKind.ScrapGain));
+                Assert.AreEqual(BigNumber.Zero, s.Scrap,
+                    "10번 탭한 고철로 강화한 뒤 잔액이 0이어야 다음 레벨도 같은 구조가 반복됨");
+            }
+        }
+
+        [Test]
+        public void PermanentStartLevel_RaisesStat_WithoutRaisingFirstRunCost()
+        {
+            var baseState = BunkerState.NewGame(1);
+            BigNumber baseCost = Upgrades.Cost(in baseState, UpgradeKind.Attack);
+
+            var boosted = baseState;
+            boosted.PermanentAttackLevel = 5;
+
+            Assert.AreEqual(5, Upgrades.TotalLevelOf(in boosted, UpgradeKind.Attack));
+            Assert.AreEqual(new BigNumber(SimBalance.BaseAttackPower + 5), boosted.AttackPower);
+            Assert.AreEqual(baseCost, Upgrades.Cost(in boosted, UpgradeKind.Attack),
+                "영구 시작 레벨은 새 런의 첫 구매 가격을 올리면 안 됨");
+        }
+
+        [Test]
+        public void GoldShop_BuysPermanentBaseUpgrade_WithoutRaisingRunCost()
+        {
+            var s = BunkerState.NewGame(1);
+            s.Gold = 10;
+            BigNumber runCost = Upgrades.Cost(in s, UpgradeKind.Attack);
+            BigNumber firstGoldCost = Upgrades.PermanentGoldCost(in s, UpgradeKind.Attack);
+
+            Assert.AreEqual(new BigNumber(1), firstGoldCost);
+            Assert.IsTrue(Upgrades.TryBuyPermanentWithGold(ref s, UpgradeKind.Attack));
+            Assert.AreEqual(new BigNumber(9), s.Gold);
+            Assert.AreEqual(1, s.PermanentAttackLevel);
+            Assert.AreEqual(new BigNumber(SimBalance.BaseAttackPower + 1), s.AttackPower);
+            Assert.AreEqual(runCost, Upgrades.Cost(in s, UpgradeKind.Attack));
+            Assert.AreEqual(new BigNumber(2),
+                Upgrades.PermanentGoldCost(in s, UpgradeKind.Attack));
+            Assert.IsFalse(Upgrades.TryBuyPermanentWithGold(ref s, UpgradeKind.Tick),
+                "자동 실행 속도는 골드가 아니라 레드코인 상점에서만 구매해야 함");
         }
 
         [Test]
@@ -563,28 +796,64 @@ namespace ZBD.Sim.Tests
 
             Upgrades.TryBuy(ref s, UpgradeKind.Wall);
 
-            Assert.AreEqual(SimBalance.MaxWallHp + SimBalance.WallHpPerLevel, s.MaxWallHp);
-            Assert.AreEqual(50 + SimBalance.WallHpPerLevel, s.WallHp);
+            Assert.AreEqual(new BigNumber(SimBalance.MaxWallHp + SimBalance.WallHpPerLevel), s.MaxWallHp);
+            Assert.AreEqual(new BigNumber(50 + SimBalance.WallHpPerLevel), s.WallHp);
         }
 
         [Test]
-        public void UpgradeTick_NeverGoesBelowMinInterval()
+        public void RedCoinAutoExecutionRate_IsPermanentLinear_AndCapsAtLevelOneHundred()
         {
             var s = BunkerState.NewGame(1);
-            s.Scrap = 1000000;
+            s.Scrap = new BigNumber(999d, 100);
+            s.RedCoins = int.MaxValue;
 
-            for (int i = 0; i < 50; i++) Upgrades.TryBuy(ref s, UpgradeKind.Tick);
+            Assert.AreEqual(0.5d, s.AutoExecutionsPerSecond, 0.000001d);
+            Assert.AreEqual(5, Upgrades.TotalLevelOf(in s, UpgradeKind.Tick));
+            BigNumber scrapBefore = s.Scrap;
+            Assert.IsFalse(Upgrades.TryBuy(ref s, UpgradeKind.Tick),
+                "자동 실행 속도는 고철 상점에서 살 수 없어야 함");
+            Assert.AreEqual(scrapBefore, s.Scrap);
 
-            Assert.AreEqual(SimBalance.MinAutoInterval, s.AutoInterval,
-                "자동 실행 간격은 하한(실시간 이상)을 지켜야 함");
+            int firstCost = Upgrades.AutoExecutionRedCoinCost(in s);
+            int redCoinsBefore = s.RedCoins;
+            Assert.IsTrue(Upgrades.TryBuyAutoExecutionWithRedCoins(ref s));
+            Assert.AreEqual(redCoinsBefore - firstCost, s.RedCoins);
+            Assert.AreEqual(0.6d, s.AutoExecutionsPerSecond, 0.000001d);
+            Assert.AreEqual(6, Upgrades.TotalLevelOf(in s, UpgradeKind.Tick));
+            Assert.AreEqual(1, s.RedCoinAutoSpeedLevel);
+            Assert.Greater(Upgrades.AutoExecutionRedCoinCost(in s), firstCost);
+
+            int remainingPurchases = SimBalance.MaxAutoLevel - SimBalance.BaseAutoLevel - 1;
+            for (int i = 0; i < remainingPurchases; i++)
+                Assert.IsTrue(Upgrades.TryBuyAutoExecutionWithRedCoins(ref s));
+
+            Assert.AreEqual(0, s.TickLevel);
+            Assert.AreEqual(95, s.RedCoinAutoSpeedLevel);
+            Assert.AreEqual(100, Upgrades.TotalLevelOf(in s, UpgradeKind.Tick));
+            Assert.AreEqual(10d, s.AutoExecutionsPerSecond, 0.000001d);
             Assert.IsTrue(Upgrades.IsMaxed(in s, UpgradeKind.Tick));
+            Assert.IsFalse(Upgrades.TryBuyAutoExecutionWithRedCoins(ref s));
+        }
+
+        [Test]
+        public void MaxAutoExecutionRate_RunsExactlyOncePerTick()
+        {
+            var s = NewSession(1);
+            s.RedCoinAutoSpeedLevel = SimBalance.MaxAutoLevel - SimBalance.BaseAutoLevel;
+            var log = new RecordingLogger();
+
+            for (int i = 0; i < 20; i++)
+                s = Simulator.Tick(s, TapOnlyRoutine(), SimMode.Online, log);
+
+            Assert.AreEqual(20, log.MacroExecutedCount,
+                "초당 10회는 0.1초 틱마다 정확히 한 번만 실행돼야 함");
         }
 
         [Test]
         public void UpgradeAttackSpeed_NeverExceedsMaxRate()
         {
             var s = BunkerState.NewGame(1);
-            s.Scrap = 1000000;
+            s.Scrap = new BigNumber(999d, 100);
 
             for (int i = 0; i < 110; i++) Upgrades.TryBuy(ref s, UpgradeKind.AttackSpeed);
 
@@ -596,11 +865,21 @@ namespace ZBD.Sim.Tests
         public void UpgradeCrit_IsCappedAtMaxChance()
         {
             var s = BunkerState.NewGame(1);
-            s.Scrap = 1000000;
+            s.Scrap = new BigNumber(999d, 100);
 
             for (int i = 0; i < 50; i++) Upgrades.TryBuy(ref s, UpgradeKind.Crit);
 
             Assert.AreEqual(SimBalance.CritChanceCap, s.CritChance);
+            Assert.IsTrue(Upgrades.IsMaxed(in s, UpgradeKind.Crit));
+        }
+
+        [Test]
+        public void CritChance_CanReachOneHundredPercent()
+        {
+            var s = BunkerState.NewGame(1);
+            s.CritLevel = 20;
+
+            Assert.AreEqual(100, s.CritChance);
             Assert.IsTrue(Upgrades.IsMaxed(in s, UpgradeKind.Crit));
         }
 
@@ -611,27 +890,51 @@ namespace ZBD.Sim.Tests
             s.Scrap = 1000;
             int before = s.CritDamagePercent;
 
+            Assert.AreEqual(100, before, "치명타 데미지는 일반 공격과 같은 100%에서 시작해야 함");
             Assert.IsTrue(Upgrades.TryBuy(ref s, UpgradeKind.CritDamage));
-            Assert.AreEqual(before + SimBalance.CritDamagePercentPerLevel, s.CritDamagePercent);
+            Assert.AreEqual(105, s.CritDamagePercent, "첫 강화 후 치명타 데미지는 105%여야 함");
         }
 
         [Test]
         public void ZombieHp_ScalesWithWave()
         {
             var s = BunkerState.NewGame(1);
-            Assert.AreEqual(SimBalance.ZombieBaseHp, s.CurrentZombieHp);
+            Assert.AreEqual(new BigNumber(SimBalance.ZombieBaseHp), s.CurrentZombieHp);
 
-            s.Wave = 1 + SimBalance.ZombieHpPerWaves;
-            Assert.AreEqual(SimBalance.ZombieBaseHp + 1, s.CurrentZombieHp);
+            s.Wave = 2;
+            Assert.AreEqual(
+                BigNumber.Pow(SimBalance.ZombieHpGrowthPerWave, 1) * SimBalance.ZombieBaseHp,
+                s.CurrentZombieHp);
+        }
+
+        [Test]
+        public void ZombieAttackDamage_ScalesExponentiallyWithWave()
+        {
+            var s = NewSession(11, SessionTheme.Day);
+            s.Wave = 3;
+            RebuildZombies(ref s, 1);
+            ReadyAllZombiesToAttack(ref s);
+            s.Ammo = 0;
+            s.WallHp = 1000;
+            var log = new RecordingLogger();
+
+            s = Simulator.Tick(s, TapOnlyRoutine(), SimMode.Online, log);
+
+            BigNumber expected = BigNumber.Pow(
+                SimBalance.ZombieAttackDamageGrowthPerWave, s.Wave - 1)
+                * SimBalance.ZombieAttackDamage;
+            Assert.AreEqual(expected, log.LastWallHitDamage);
+            Assert.AreEqual(new BigNumber(1000) - expected, s.WallHp);
         }
 
         [Test]
         public void Attack_DiscardsOverkill_AfterKillingOneZombie()
         {
             var s = NewSession(1, SessionTheme.Night);
-            s.Wave = 1 + SimBalance.ZombieHpPerWaves; // 좀비 HP 2
+            s.Wave = 2;
+            BigNumber fullHp = s.CurrentZombieHp;
+            RebuildZombies(ref s, 5);
             s.AttackCharge = SimBalance.AttackChargeThreshold - s.AttackRate; // 다음 틱에 발사
-            s.Zombies = 5;
             s.WaveSize = 5;
             s.Ammo = 1;
             s.AttackLevel = 2; // 데미지 3 (기본 1 + 2)
@@ -641,16 +944,17 @@ namespace ZBD.Sim.Tests
 
             // 데미지 3으로 HP 2인 좀비 한 마리만 처치하고 초과 데미지 1은 버린다.
             Assert.AreEqual(4, s.Zombies);
-            Assert.AreEqual(0, s.FrontZombieHp);
+            Assert.AreEqual(fullHp, s.FrontZombieHp);
         }
 
         [Test]
         public void Attack_TracksRemainingHp_WhenFrontZombieSurvives()
         {
             var s = NewSession(1, SessionTheme.Night);
-            s.Wave = 1 + SimBalance.ZombieHpPerWaves; // 좀비 HP 2
+            s.Wave = 2;
+            BigNumber remainingHp = s.CurrentZombieHp - SimBalance.BaseAttackPower;
+            RebuildZombies(ref s, 5);
             s.AttackCharge = SimBalance.AttackChargeThreshold - s.AttackRate; // 다음 틱에 발사
-            s.Zombies = 5;
             s.WaveSize = 5;
             s.Ammo = 1;
             s.AttackLevel = 0; // 데미지 1
@@ -659,7 +963,7 @@ namespace ZBD.Sim.Tests
             s = Simulator.Tick(s, TapOnlyRoutine(), SimMode.Online, NullSimLogger.Instance);
 
             Assert.AreEqual(5, s.Zombies);
-            Assert.AreEqual(1, s.FrontZombieHp);
+            Assert.AreEqual(remainingHp, s.FrontZombieHp);
         }
 
         [Test]
@@ -735,7 +1039,7 @@ namespace ZBD.Sim.Tests
             Assert.IsFalse(s.SessionActive);
             Assert.IsFalse(s.Breached);
             Assert.AreEqual(0, s.Wave);
-            Assert.AreEqual(321, s.Scrap);
+            Assert.AreEqual(new BigNumber(321), s.Scrap);
             Assert.AreEqual(4, s.AttackLevel);
             Assert.AreEqual(s.MaxWallHp, s.WallHp);
         }

@@ -23,28 +23,35 @@ namespace ZBD.Core
         SoundManager _sound;
         GameHud _hud;
         float _accumulator;
+        float _prevTickFrac; // 지난 프레임의 다음 틱 진행률 — 뷰 렌더 보간용
         int _speed = 1;
 
         /// <summary>온라인 틱에서 발생한 전투 이벤트를 뷰 연출로 전달하기 위한 수집기.</summary>
         sealed class OnlineEvents : ISimLogger
         {
-            /// <summary>이번 프레임의 발사별 데미지 — 팝업을 발사마다 따로 띄우기 위해 합치지 않는다.</summary>
-            public readonly System.Collections.Generic.List<int> AttackDamages
-                = new System.Collections.Generic.List<int>();
-            public int WallDamage;
+            public readonly System.Collections.Generic.List<SimEvent> BunkerHits
+                = new System.Collections.Generic.List<SimEvent>();
+            public readonly System.Collections.Generic.List<SimEvent> WallHits
+                = new System.Collections.Generic.List<SimEvent>();
             public int AmmoDelivered;
             public int FailedSlot = -1;
             public void Log(in SimEvent e)
             {
                 switch (e.Type)
                 {
-                    case SimEventType.BunkerFired: AttackDamages.Add(e.Value); break;
-                    case SimEventType.WallDamaged: WallDamage += e.Value; break;
+                    case SimEventType.BunkerFired: BunkerHits.Add(e); break;
+                    case SimEventType.WallDamaged: WallHits.Add(e); break;
                     case SimEventType.AmmoDelivered: AmmoDelivered += e.Value; break;
                     case SimEventType.MacroFailed: FailedSlot = e.Value; break;
                 }
             }
-            public void Reset() { AttackDamages.Clear(); WallDamage = 0; AmmoDelivered = 0; FailedSlot = -1; }
+            public void Reset()
+            {
+                BunkerHits.Clear();
+                WallHits.Clear();
+                AmmoDelivered = 0;
+                FailedSlot = -1;
+            }
         }
 
         readonly OnlineEvents _events = new OnlineEvents();
@@ -110,6 +117,11 @@ namespace ZBD.Core
                     SaveSystem.Save(in _state, _routines);
                     _hud.Refresh(in _state);
                 },
+                OnBuyPermanentUpgrade = BuyPermanentUpgrade,
+                OnBuyAutoExecutionSpeed = BuyAutoExecutionSpeed,
+                OnSimulateHour = SimulateAutomationHour,
+                OnCheatScrap = AddCheatScrap,
+                OnCheatRedCoins = AddCheatRedCoins,
                 OnReturnToLobby = ReturnToLobby,
                 OnResetSave = ResetSave,
             }, _routines);
@@ -161,6 +173,57 @@ namespace ZBD.Core
             _hud.Refresh(in _state);
         }
 
+        void SimulateAutomationHour()
+        {
+            if (!_state.SessionActive || _state.Breached) return;
+
+            long beforeTicks = _state.TotalTicks;
+            var report = new AwayReport();
+            _state = Simulator.Run(_state, _routines,
+                SimBalance.AutomationShopSimulationSeconds, report);
+            long processedTicks = _state.TotalTicks - beforeTicks;
+            long processedSeconds =
+                (processedTicks + SimBalance.TicksPerSecond - 1) / SimBalance.TicksPerSecond;
+
+            _accumulator = 0f;
+            _events.Reset();
+            if (_state.Breached) _sound.PlayBreach();
+            SaveSystem.Save(in _state, _routines);
+            _hud.Refresh(in _state);
+            _hud.ShowAwayReport(report.BuildLines(processedSeconds));
+        }
+
+        void BuyAutoExecutionSpeed()
+        {
+            if (!Upgrades.TryBuyAutoExecutionWithRedCoins(ref _state)) return;
+            _sound.PlayBuy();
+            SaveSystem.Save(in _state, _routines);
+            _hud.Refresh(in _state);
+        }
+
+        void BuyPermanentUpgrade(UpgradeKind kind)
+        {
+            if (!Upgrades.TryBuyPermanentWithGold(ref _state, kind)) return;
+            _sound.PlayBuy();
+            SaveSystem.Save(in _state, _routines);
+            _hud.Refresh(in _state);
+        }
+
+        void AddCheatScrap()
+        {
+            _state.Scrap += SimBalance.DeveloperCheatScrapAmount;
+            SaveSystem.Save(in _state, _routines);
+            _hud.Refresh(in _state);
+        }
+
+        void AddCheatRedCoins()
+        {
+            _state.RedCoins = (int)Math.Min(int.MaxValue,
+                (long)_state.RedCoins + SimBalance.DeveloperCheatRedCoinAmount);
+            SaveSystem.Save(in _state, _routines);
+            _hud.Refresh(in _state);
+        }
+
         /// <summary>설정의 "저장 초기화" — 세이브를 지우고 완전히 새 게임으로 되돌린다.</summary>
         void ResetSave()
         {
@@ -176,43 +239,59 @@ namespace ZBD.Core
 
         void Update()
         {
+            var keyboard = UnityEngine.InputSystem.Keyboard.current;
+            if (keyboard != null &&
+                keyboard[UnityEngine.InputSystem.Key.Insert].wasPressedThisFrame)
+                _hud.ToggleCheatPanel();
+
 #if UNITY_EDITOR
             // 에디터 전용: 탭 대신 Space 키로도 수동 수집
-            var keyboard = UnityEngine.InputSystem.Keyboard.current;
             if (keyboard != null && keyboard.spaceKey.wasPressedThisFrame) TapCollect();
 #endif
-            if (_state.SessionActive)
+            // 실시간(deltaTime)은 틱 누적기에만 들어가고, 뷰를 포함한 모든 진행은
+            // 처리한 틱 수 × 틱 길이로만 흐른다 — 시뮬과 뷰가 다른 시계를 쓰지 않는다.
+            // 세션이 아니어도(로비·종료 패널) 뷰 틱은 소비해 잔여 연출(사망 페이드·팝업)을 정리한다.
+            bool wasActive = _state.SessionActive;
+            _accumulator += Time.deltaTime * (wasActive ? _speed : 1);
+            int viewTicks = 0;
+            bool ticked = false;
+            if (wasActive) _events.Reset();
+            while (_accumulator >= TickSeconds)
             {
-                _accumulator += Time.deltaTime * _speed;
-                bool ticked = false;
-                _events.Reset();
-                while (_accumulator >= TickSeconds && _state.SessionActive)
+                _accumulator -= TickSeconds;
+                viewTicks++;
+                if (!_state.SessionActive) continue; // 시뮬 정지 — 남은 시간은 뷰 틱으로만
+                Simulator.TickInPlace(ref _state, _routines, SimMode.Online, _events);
+                ticked = true;
+            }
+            if (ticked)
+            {
+                _hud.Refresh(in _state);
+                if (_events.FailedSlot >= 0) _hud.ShowSlotFailure(_events.FailedSlot);
+                if (_events.BunkerHits.Count > 0)
                 {
-                    _accumulator -= TickSeconds;
-                    _state = Simulator.Tick(_state, _routines, SimMode.Online, _events);
-                    ticked = true;
+                    for (int i = 0; i < _events.BunkerHits.Count; i++)
+                    {
+                        SimEvent hit = _events.BunkerHits[i];
+                        _horde.ShowBunkerHit(hit.Value, hit.Amount);
+                    }
+                    _sound.PlayFire();
                 }
-                if (ticked)
+                if (_events.WallHits.Count > 0)
                 {
-                    _hud.Refresh(in _state);
-                    if (_events.FailedSlot >= 0) _hud.ShowSlotFailure(_events.FailedSlot);
-                    if (_events.AttackDamages.Count > 0)
+                    for (int i = 0; i < _events.WallHits.Count; i++)
                     {
-                        _horde.ShowAttack(_events.AttackDamages);
-                        _sound.PlayFire();
+                        SimEvent hit = _events.WallHits[i];
+                        _horde.ShowWallHit(hit.Value, hit.Amount);
                     }
-                    if (_events.WallDamage > 0)
-                    {
-                        _horde.ShowWallDamage(_events.WallDamage);
-                        _sound.PlayWallHit();
-                    }
-                    if (_events.AmmoDelivered > 0)
-                    {
-                        _bunkerView.ShowAmmoDelivery(_events.AmmoDelivered);
-                        _sound.PlayDelivery();
-                    }
+                    _sound.PlayWallHit();
                 }
-                if (!_state.SessionActive)
+                if (_events.AmmoDelivered > 0)
+                {
+                    _bunkerView.ShowAmmoDelivery(_events.AmmoDelivered);
+                    _sound.PlayDelivery();
+                }
+                if (!_state.SessionActive) // 이번 프레임에 방벽 붕괴
                 {
                     _accumulator = 0f;
                     if (_state.Breached) _sound.PlayBreach();
@@ -220,13 +299,19 @@ namespace ZBD.Core
                 }
             }
 
-            _dayNight.UpdateBlend(Simulator.ThemeBlend(in _state), Time.deltaTime);
+            // 렌더 보간: 뷰 시간 = (처리한 틱 + 다음 틱 진행률) × 틱 길이.
+            // 진행률은 틱 누적기에서 읽으므로 여전히 시계는 틱 스케줄러 하나다 —
+            // 틱 사이 구간이 부드럽게 채워질 뿐, 뷰가 시뮬보다 1틱 이상 앞설 수 없다.
+            // (누적기를 외부에서 0으로 리셋하는 경로는 음수 dt가 되므로 0으로 클램프)
+            float tickFrac = _accumulator / TickSeconds;
+            float viewDt = Mathf.Max(0f, (viewTicks + tickFrac - _prevTickFrac) * TickSeconds);
+            _prevTickFrac = tickFrac;
+            _dayNight.UpdateBlend(Simulator.ThemeBlend(in _state), viewDt);
 
             Color ambient = _dayNight.Ambient;
-            _bunkerView.UpdateVisuals(in _state, ambient, _dayNight.CurrentBlend);
-            _horde.Sync(_state.Zombies,
-                _state.SessionActive && Simulator.IsBossWave(_state.Wave));
-            _horde.Animate(Time.deltaTime, ambient);
+            _bunkerView.UpdateVisuals(in _state, ambient, _dayNight.CurrentBlend, viewDt);
+            _horde.Sync(in _state);
+            _horde.Animate(viewDt, ambient);
         }
 
         void OnApplicationPause(bool paused)
