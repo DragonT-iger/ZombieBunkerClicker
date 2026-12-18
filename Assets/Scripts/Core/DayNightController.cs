@@ -18,7 +18,7 @@ namespace ZBD.Core
 
         /// <summary>스프라이트에 곱할 앰비언트 색 (밤일수록 어둡고 푸르게).</summary>
         public Color Ambient =>
-            Color.Lerp(Color.white, new Color(0.35f, 0.38f, 0.55f), _current);
+            Color.Lerp(Color.white, new Color(0.66f, 0.72f, 0.93f), _current);
 
         public void Initialize(Camera cam)
         {
@@ -42,10 +42,10 @@ namespace ZBD.Core
             sky.transform.localScale = new Vector3(width * 1.1f, height * 1.1f, 1f);
         }
 
-        /// <summary>목표 블렌드로 부드럽게 이동하며 전역 프로퍼티 갱신.</summary>
-        public void UpdateBlend(float target, float deltaTime)
+        /// <summary>웨이브 진행도로 보간된 시간대를 적용하고 전역 프로퍼티 갱신.</summary>
+        public void UpdateBlend(float blend)
         {
-            _current = Mathf.MoveTowards(_current, target, deltaTime * 0.5f);
+            _current = blend;
             Shader.SetGlobalFloat(GlobalDayNight, _current);
         }
 

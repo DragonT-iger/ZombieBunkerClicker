@@ -115,15 +115,40 @@ namespace ZBD.View.UI
             }
         }
 
-        // 팔레트 (레퍼런스: 어두운 배경 + 네온 시안 포인트)
-        public static readonly Color PanelDark = new Color(0.05f, 0.07f, 0.12f, 0.92f);
-        public static readonly Color PanelMid = new Color(0.10f, 0.13f, 0.22f, 1f);
-        public static readonly Color Accent = new Color(0.20f, 0.75f, 0.95f, 1f);
-        public static readonly Color AccentDim = new Color(0.13f, 0.35f, 0.50f, 1f);
-        public static readonly Color TextMain = new Color(0.92f, 0.95f, 1f, 1f);
-        public static readonly Color TextDim = new Color(0.65f, 0.70f, 0.80f, 1f);
-        public static readonly Color HpGreen = new Color(0.15f, 0.85f, 0.55f, 1f);
-        public static readonly Color Danger = new Color(0.90f, 0.30f, 0.25f, 1f);
+        // 잉크 테두리, 따뜻한 크림색 글씨, 올리브색 선택 표시
+        public static readonly Color PanelDark = new Color32(52, 43, 44, 255);
+        public static readonly Color PanelMid = new Color32(87, 68, 60, 255);
+        public static readonly Color Accent = new Color32(255, 199, 99, 255);
+        public static readonly Color AccentDim = new Color32(92, 107, 58, 255);
+        public static readonly Color TextMain = new Color32(255, 245, 219, 255);
+        public static readonly Color TextDim = new Color32(218, 198, 171, 255);
+        public static readonly Color HpGreen = new Color32(173, 205, 93, 255);
+        public static readonly Color Danger = new Color32(255, 124, 99, 255);
+        public static readonly Color WarningButton = new Color32(158, 57, 46, 255);
+
+        // 모서리와 아래쪽 음영을 유지하는 공용 9슬라이스.
+        static Sprite _frame;
+        static Sprite Frame()
+        {
+            if (_frame != null) return _frame;
+            const int size = 64;
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            tex.wrapMode = TextureWrapMode.Clamp;
+            for (int y = 0; y < size; y++)
+                for (int x = 0; x < size; x++)
+                {
+                    float dx = Mathf.Max(0, Mathf.Abs(x - 31.5f) - 12);
+                    float dy = Mathf.Max(0, Mathf.Abs(y - 31.5f) - 12);
+                    float edge = 19.5f - Mathf.Sqrt(dx * dx + dy * dy);
+                    float value = y < 11 ? 0.70f : 1f;
+                    value = Mathf.Lerp(0.28f, value, Mathf.Clamp01(edge - 4));
+                    tex.SetPixel(x, y, new Color(value, value, value, Mathf.Clamp01(edge)));
+                }
+            tex.Apply(false, true);
+            _frame = Sprite.Create(tex, new Rect(0, 0, size, size), Vector2.one * 0.5f,
+                100, 0, SpriteMeshType.FullRect, Vector4.one * 24);
+            return _frame;
+        }
 
         public static Canvas CreateCanvas(string name)
         {
@@ -162,7 +187,13 @@ namespace ZBD.View.UI
 
             if (color.a > 0f)
             {
-                go.AddComponent<Image>().color = color;
+                var image = go.AddComponent<Image>();
+                image.color = color;
+                if (color.a == 1f)
+                {
+                    image.sprite = Frame();
+                    image.type = Image.Type.Sliced;
+                }
             }
             return rt;
         }
@@ -196,6 +227,7 @@ namespace ZBD.View.UI
 
             text = Label(rt, "Label", label, fontSize, TextAnchor.MiddleCenter, TextMain,
                 Vector2.zero, Vector2.one);
+            text.fontStyle = FontStyle.Bold;
             return button;
         }
 
@@ -223,22 +255,6 @@ namespace ZBD.View.UI
             scroll.movementType = ScrollRect.MovementType.Clamped;
             scroll.scrollSensitivity = 40f;
             return content;
-        }
-
-        /// <summary>배경 + 채움 바. 반환된 RectTransform의 anchorMax.x를 갱신해 채움량 조절.</summary>
-        public static RectTransform Bar(Transform parent, string name, Color fillColor,
-            Vector2 anchorMin, Vector2 anchorMax,
-            Vector2? offsetMin = null, Vector2? offsetMax = null)
-        {
-            var back = Panel(parent, name, anchorMin, anchorMax,
-                new Color(0f, 0f, 0f, 0.55f), offsetMin, offsetMax);
-            var fill = Panel(back, "Fill", Vector2.zero, Vector2.one, fillColor);
-            return fill;
-        }
-
-        public static void SetBarFill(RectTransform fill, float fraction)
-        {
-            fill.anchorMax = new Vector2(Mathf.Clamp01(fraction), 1f);
         }
     }
 }

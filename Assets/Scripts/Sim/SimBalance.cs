@@ -115,6 +115,7 @@ namespace ZBD.Sim
         public const int BossHpMultiplier = 2;
 
         // 메타 화폐. 완료한 각 웨이브의 골드 가치는 지수 성장하며 벽 붕괴 때 합산 정산한다.
+        public const int ClearedWavesPerRedCoin = 20;
         public const int GoldBasePerClearedWave = 1;
         public const double GoldGrowthPerClearedWave = 1.20;
         public const int PermanentUpgradeGoldBaseCost = 1;

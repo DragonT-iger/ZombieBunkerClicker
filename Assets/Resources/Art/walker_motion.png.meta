@@ -1,0 +1,2580 @@
+fileFormatVersion: 2
+guid: 7fcc4d9ce95493949a43070165dac8a1
+TextureImporter:
+  internalIDToNameTable:
+  - first:
+      213: 9062119063198284123
+    second: walker_motion_0
+  - first:
+      213: 7526373761100392539
+    second: walker_motion_1
+  - first:
+      213: 8561479284634445059
+    second: walker_motion_2
+  - first:
+      213: 6703053424434225950
+    second: walker_motion_3
+  - first:
+      213: -5036766301811595143
+    second: walker_motion_4
+  - first:
+      213: -6461338950491410549
+    second: walker_motion_5
+  - first:
+      213: -5579514162013873271
+    second: walker_motion_6
+  - first:
+      213: -5204213569681447115
+    second: walker_motion_7
+  - first:
+      213: -6250490107746371321
+    second: walker_motion_8
+  - first:
+      213: 3446114022562745048
+    second: walker_motion_9
+  - first:
+      213: -4807750470141522031
+    second: walker_motion_10
+  - first:
+      213: 100505539819939469
+    second: walker_motion_11
+  - first:
+      213: -5057354521325751103
+    second: walker_motion_12
+  - first:
+      213: -5735000313262185730
+    second: walker_motion_13
+  - first:
+      213: -542389276136594697
+    second: walker_motion_14
+  - first:
+      213: -5586391514264873156
+    second: walker_motion_15
+  - first:
+      213: 6149353292819620499
+    second: walker_motion_16
+  - first:
+      213: 1193184419448362395
+    second: walker_motion_17
+  - first:
+      213: 2951508166441820701
+    second: walker_motion_18
+  - first:
+      213: 8574508092524641904
+    second: walker_motion_19
+  - first:
+      213: 7400373114852346070
+    second: walker_motion_20
+  - first:
+      213: -3479957324192626991
+    second: walker_motion_21
+  - first:
+      213: 6190795749127290029
+    second: walker_motion_22
+  - first:
+      213: 7994938109977939545
+    second: walker_motion_23
+  - first:
+      213: -628886894390092723
+    second: walker_motion_24
+  - first:
+      213: 563716448789798165
+    second: walker_motion_25
+  - first:
+      213: -8834296409147225988
+    second: walker_motion_26
+  - first:
+      213: 9180363460607559620
+    second: walker_motion_27
+  - first:
+      213: 7406191446704408701
+    second: walker_motion_28
+  - first:
+      213: 33499047597105358
+    second: walker_motion_29
+  - first:
+      213: -6918748334671359111
+    second: walker_motion_30
+  - first:
+      213: -1738411357145525015
+    second: walker_motion_31
+  - first:
+      213: -5244885049535052017
+    second: walker_motion_32
+  - first:
+      213: -5189473676442943239
+    second: walker_motion_33
+  - first:
+      213: 3646518702395530329
+    second: walker_motion_34
+  - first:
+      213: 1064576546943241959
+    second: walker_motion_35
+  - first:
+      213: 4460723068733146260
+    second: walker_motion_36
+  - first:
+      213: 5713662172461382753
+    second: walker_motion_37
+  - first:
+      213: -9003600068152997697
+    second: walker_motion_38
+  - first:
+      213: -1706910539583684622
+    second: walker_motion_39
+  - first:
+      213: -3456545519152904689
+    second: walker_motion_40
+  - first:
+      213: -9185396457749209674
+    second: walker_motion_41
+  - first:
+      213: 6820992686673960587
+    second: walker_motion_42
+  - first:
+      213: 2498388639755627024
+    second: walker_motion_43
+  - first:
+      213: -4494397479350204287
+    second: walker_motion_44
+  - first:
+      213: -793805132798563739
+    second: walker_motion_45
+  - first:
+      213: 8600414432443185350
+    second: walker_motion_46
+  - first:
+      213: -8198943989667000284
+    second: walker_motion_47
+  - first:
+      213: 7957368503458052082
+    second: walker_motion_48
+  - first:
+      213: 1525545920695018600
+    second: walker_motion_49
+  - first:
+      213: -2194578025416197822
+    second: walker_motion_50
+  - first:
+      213: -936533856663298931
+    second: walker_motion_51
+  - first:
+      213: 3134069278958899573
+    second: walker_motion_52
+  - first:
+      213: -4947809601220866228
+    second: walker_motion_53
+  - first:
+      213: 2422167712834416517
+    second: walker_motion_54
+  - first:
+      213: 6267869332639659887
+    second: walker_motion_55
+  - first:
+      213: 2581188245766320058
+    second: walker_motion_56
+  - first:
+      213: -8679505560112660887
+    second: walker_motion_57
+  - first:
+      213: -6431724733555533826
+    second: walker_motion_58
+  - first:
+      213: 3056051806837440918
+    second: walker_motion_59
+  - first:
+      213: 3207946852785497046
+    second: walker_motion_60
+  - first:
+      213: 2597848510426111747
+    second: walker_motion_61
+  - first:
+      213: -7883931411097184237
+    second: walker_motion_62
+  - first:
+      213: 3029124096899426429
+    second: walker_motion_63
+  - first:
+      213: 833711173196306598
+    second: walker_motion_64
+  - first:
+      213: -6408413146266909472
+    second: walker_motion_65
+  - first:
+      213: -1589066109840167507
+    second: walker_motion_66
+  - first:
+      213: -6967056765702030536
+    second: walker_motion_67
+  - first:
+      213: 6711480409871781618
+    second: walker_motion_68
+  - first:
+      213: 7158467253202340282
+    second: walker_motion_69
+  - first:
+      213: 2031716566188743584
+    second: walker_motion_70
+  - first:
+      213: -6734088522787769177
+    second: walker_motion_71
+  - first:
+      213: 4066859152528801121
+    second: walker_motion_72
+  - first:
+      213: -6456597758391065415
+    second: walker_motion_73
+  - first:
+      213: 6018486375072191745
+    second: walker_motion_74
+  - first:
+      213: 378541333793730958
+    second: walker_motion_75
+  - first:
+      213: 4590127592031282813
+    second: walker_motion_76
+  - first:
+      213: -4889095865505204713
+    second: walker_motion_77
+  - first:
+      213: -5044488573028553705
+    second: walker_motion_78
+  - first:
+      213: -4373589069059925707
+    second: walker_motion_79
+  - first:
+      213: 9125160341742546370
+    second: walker_motion_80
+  - first:
+      213: -684446659860641080
+    second: walker_motion_81
+  - first:
+      213: -5671632020037572711
+    second: walker_motion_82
+  - first:
+      213: -5929970581152500036
+    second: walker_motion_83
+  - first:
+      213: 1216490045420039127
+    second: walker_motion_84
+  - first:
+      213: -357359880035945565
+    second: walker_motion_85
+  - first:
+      213: -2913196683436142739
+    second: walker_motion_86
+  - first:
+      213: -4192128301592508891
+    second: walker_motion_87
+  - first:
+      213: 1789449975703611217
+    second: walker_motion_88
+  - first:
+      213: 9219241306332955102
+    second: walker_motion_89
+  - first:
+      213: 8983257479671863624
+    second: walker_motion_90
+  - first:
+      213: -3842097221090132845
+    second: walker_motion_91
+  - first:
+      213: -610691559298944982
+    second: walker_motion_92
+  - first:
+      213: -1579099255413716663
+    second: walker_motion_93
+  - first:
+      213: -3581015492773178235
+    second: walker_motion_94
+  - first:
+      213: -3547315793862807384
+    second: walker_motion_95
+  - first:
+      213: 8672634405955216765
+    second: walker_motion_96
+  - first:
+      213: -5153110926387134132
+    second: walker_motion_97
+  externalObjects: {}
+  serializedVersion: 13
+  mipmaps:
+    mipMapMode: 0
+    enableMipMap: 0
+    sRGBTexture: 1
+    linearTexture: 0
+    fadeOut: 0
+    borderMipMap: 0
+    mipMapsPreserveCoverage: 0
+    alphaTestReferenceValue: 0.5
+    mipMapFadeDistanceStart: 1
+    mipMapFadeDistanceEnd: 3
+  bumpmap:
+    convertToNormalMap: 0
+    externalNormalMap: 0
+    heightScale: 0.25
+    normalMapFilter: 0
+    flipGreenChannel: 0
+  isReadable: 0
+  streamingMipmaps: 0
+  streamingMipmapsPriority: 0
+  vTOnly: 0
+  ignoreMipmapLimit: 0
+  grayScaleToAlpha: 0
+  generateCubemap: 6
+  cubemapConvolution: 0
+  seamlessCubemap: 0
+  textureFormat: 1
+  maxTextureSize: 2048
+  textureSettings:
+    serializedVersion: 2
+    filterMode: 1
+    aniso: 1
+    mipBias: 0
+    wrapU: 1
+    wrapV: 1
+    wrapW: 1
+  nPOTScale: 0
+  lightmap: 0
+  compressionQuality: 50
+  spriteMode: 1
+  spriteExtrude: 1
+  spriteMeshType: 0
+  alignment: 0
+  spritePivot: {x: 0.5, y: 0.5}
+  spritePixelsToUnits: 64
+  spriteBorder: {x: 0, y: 0, z: 0, w: 0}
+  spriteGenerateFallbackPhysicsShape: 1
+  alphaUsage: 1
+  alphaIsTransparency: 1
+  spriteTessellationDetail: -1
+  textureType: 8
+  textureShape: 1
+  singleChannelComponent: 0
+  flipbookRows: 1
+  flipbookColumns: 1
+  maxTextureSizeSet: 0
+  compressionQualitySet: 0
+  textureFormatSet: 0
+  ignorePngGamma: 0
+  applyGammaDecoding: 0
+  swizzle: 50462976
+  cookieLightType: 0
+  platformSettings:
+  - serializedVersion: 4
+    buildTarget: DefaultTexturePlatform
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 1
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  - serializedVersion: 4
+    buildTarget: Standalone
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 1
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  - serializedVersion: 4
+    buildTarget: Android
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 1
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  spriteSheet:
+    serializedVersion: 2
+    sprites:
+    - serializedVersion: 2
+      name: walker_motion_0
+      rect:
+        serializedVersion: 2
+        x: 94
+        y: 749
+        width: 257
+        height: 376
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: b59ba3a564d13cd70800000000000000
+      internalID: 9062119063198284123
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: walker_motion_1
+      rect:
+        serializedVersion: 2
+        x: 306
+        y: 1091
+        width: 43
+        height: 26
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: b58a53d2f0d037860800000000000000
+      internalID: 7526373761100392539
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: walker_motion_2
+      rect:
+        serializedVersion: 2
+        x: 383
+        y: 1021
+        width: 45
+        height: 83
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 30560887c0c70d670800000000000000
+      internalID: 8561479284634445059
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: walker_motion_3
+      rect:
+        serializedVersion: 2
+        x: 483
+        y: 778
+        width: 237
+        height: 341
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: e132ed14397060d50800000000000000
+      internalID: 6703053424434225950
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: walker_motion_4
+      rect:
+        serializedVersion: 2
+        x: 700
+        y: 1080
+        width: 32
+        height: 20
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 978acd30cbfc91ab0800000000000000
+      internalID: -5036766301811595143
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: walker_motion_5
+      rect:
+        serializedVersion: 2
+        x: 768
+        y: 645
+        width: 429
+        height: 474
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: b8f609a4576b456a0800000000000000
+      internalID: -6461338950491410549
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: walker_motion_6
+      rect:
+        serializedVersion: 2
+        x: 1210
+        y: 682
+        width: 326
+        height: 439
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 98bd6e16e659192b0800000000000000
+      internalID: -5579514162013873271
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: walker_motion_7
+      rect:
+        serializedVersion: 2
+        x: 1502
+        y: 1067
+        width: 15
+        height: 17
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 537aedbd45be6c7b0800000000000000
+      internalID: -5204213569681447115
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: walker_motion_8
+      rect:
+        serializedVersion: 2
+        x: 9
+        y: 968
+        width: 62
+        height: 81
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 7093faf0d5cc149a0800000000000000
+      internalID: -6250490107746371321
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: walker_motion_9
+      rect:
+        serializedVersion: 2
+        x: 385
+        y: 983
+        width: 39
+        height: 14
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 8da485af17e03df20800000000000000
+      internalID: 3446114022562745048
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: walker_motion_10
+      rect:
+        serializedVersion: 2
+        x: 401
+        y: 902
+        width: 43
+        height: 76
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 19f4f728b60774db0800000000000000
+      internalID: -4807750470141522031
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: walker_motion_11
+      rect:
+        serializedVersion: 2
+        x: 768
+        y: 958
+        width: 19
+        height: 19
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: d862de68141156100800000000000000
+      internalID: 100505539819939469
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: walker_motion_12
+      rect:
+        serializedVersion: 2
+        x: 1190
+        y: 958
+        width: 21
+        height: 34
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 1c4b92d9bdaa0d9b0800000000000000
+      internalID: -5057354521325751103
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: walker_motion_13
+      rect:
+        serializedVersion: 2
+        x: 175
+        y: 775
+        width: 13
+        height: 34
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: ef2e045b99f2960b0800000000000000
+      internalID: -5735000313262185730
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: walker_motion_14
+      rect:
+        serializedVersion: 2
+        x: 660
+        y: 799
+        width: 10
+        height: 9
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 7f2a5e9b3db0978f0800000000000000
+      internalID: -542389276136594697
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: walker_motion_15
+      rect:
+        serializedVersion: 2
+        x: 1467
+        y: 783
+        width: 10
+        height: 8
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: c375cf704862972b0800000000000000
+      internalID: -5586391514264873156
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: walker_motion_16
+      rect:
+        serializedVersion: 2
+        x: 384
+        y: 413
+        width: 327
+        height: 367
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 39264e83d34e65550800000000000000
+      internalID: 6149353292819620499
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: walker_motion_17
+      rect:
+        serializedVersion: 2
+        x: 963
+        y: 774
+        width: 11
+        height: 7
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: b9510c068ea0f8010800000000000000
+      internalID: 1193184419448362395
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: walker_motion_18
+      rect:
+        serializedVersion: 2
+        x: 993
+        y: 746
+        width: 13
+        height: 7
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: d12ed642a0dd5f820800000000000000
+      internalID: 2951508166441820701
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: walker_motion_19
+      rect:
+        serializedVersion: 2
+        x: 1425
+        y: 745
+        width: 29
+        height: 8
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 07eb4a23ea5cef670800000000000000
+      internalID: 8574508092524641904
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: walker_motion_20
+      rect:
+        serializedVersion: 2
+        x: 1453
+        y: 745
+        width: 30
+        height: 9
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 6d8002c932863b660800000000000000
+      internalID: 7400373114852346070
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: walker_motion_21
+      rect:
+        serializedVersion: 2
+        x: 1
+        y: 395
+        width: 342
+        height: 344
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 1d6caf15045b4bfc0800000000000000
+      internalID: -3479957324192626991
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: walker_motion_22
+      rect:
+        serializedVersion: 2
+        x: 947
+        y: 728
+        width: 9
+        height: 10
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: dacfabffeef1ae550800000000000000
+      internalID: 6190795749127290029
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: walker_motion_23
+      rect:
+        serializedVersion: 2
+        x: 1075
+        y: 724
+        width: 10
+        height: 13
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 95ec77e1ad9b3fe60800000000000000
+      internalID: 7994938109977939545
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: walker_motion_24
+      rect:
+        serializedVersion: 2
+        x: 1112
+        y: 691
+        width: 25
+        height: 40
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: d4cdaf793beb547f0800000000000000
+      internalID: -628886894390092723
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: walker_motion_25
+      rect:
+        serializedVersion: 2
+        x: 1353
+        y: 711
+        width: 21
+        height: 17
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 51d192c9f19b2d700800000000000000
+      internalID: 563716448789798165
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: walker_motion_26
+      rect:
+        serializedVersion: 2
+        x: 1399
+        y: 701
+        width: 17
+        height: 31
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: c784544d836466580800000000000000
+      internalID: -8834296409147225988
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: walker_motion_27
+      rect:
+        serializedVersion: 2
+        x: 1453
+        y: 725
+        width: 14
+        height: 11
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 4c74d728de3376f70800000000000000
+      internalID: 9180363460607559620
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: walker_motion_28
+      rect:
+        serializedVersion: 2
+        x: 767
+        y: 65
+        width: 442
+        height: 646
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: d784a5f81e318c660800000000000000
+      internalID: 7406191446704408701
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: walker_motion_29
+      rect:
+        serializedVersion: 2
+        x: 1130
+        y: 692
+        width: 7
+        height: 11
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: ec0e650d433077000800000000000000
+      internalID: 33499047597105358
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: walker_motion_30
+      rect:
+        serializedVersion: 2
+        x: 1373
+        y: 694
+        width: 23
+        height: 21
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 9739695fb0babff90800000000000000
+      internalID: -6918748334671359111
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: walker_motion_31
+      rect:
+        serializedVersion: 2
+        x: 1391
+        y: 701
+        width: 11
+        height: 13
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 9e416d7c41cefd7e0800000000000000
+      internalID: -1738411357145525015
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: walker_motion_32
+      rect:
+        serializedVersion: 2
+        x: 28
+        y: 652
+        width: 33
+        height: 29
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: f07c4b606dc6637b0800000000000000
+      internalID: -5244885049535052017
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: walker_motion_33
+      rect:
+        serializedVersion: 2
+        x: 778
+        y: 673
+        width: 15
+        height: 14
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 9f0c060bf294bf7b0800000000000000
+      internalID: -5189473676442943239
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: walker_motion_34
+      rect:
+        serializedVersion: 2
+        x: 1216
+        y: 670
+        width: 15
+        height: 19
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 95c9a1390790b9230800000000000000
+      internalID: 3646518702395530329
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: walker_motion_35
+      rect:
+        serializedVersion: 2
+        x: 1224
+        y: 196
+        width: 309
+        height: 498
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 7ee83c4aab226ce00800000000000000
+      internalID: 1064576546943241959
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: walker_motion_36
+      rect:
+        serializedVersion: 2
+        x: 780
+        y: 651
+        width: 7
+        height: 16
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 494ca314ffba7ed30800000000000000
+      internalID: 4460723068733146260
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: walker_motion_37
+      rect:
+        serializedVersion: 2
+        x: 812
+        y: 649
+        width: 7
+        height: 13
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 16cb52c39710b4f40800000000000000
+      internalID: 5713662172461382753
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: walker_motion_38
+      rect:
+        serializedVersion: 2
+        x: 396
+        y: 602
+        width: 7
+        height: 12
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: fb8ce0ee079cc0380800000000000000
+      internalID: -9003600068152997697
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: walker_motion_39
+      rect:
+        serializedVersion: 2
+        x: 804
+        y: 570
+        width: 19
+        height: 37
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 2ff7eb868e5df48e0800000000000000
+      internalID: -1706910539583684622
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: walker_motion_40
+      rect:
+        serializedVersion: 2
+        x: 1212
+        y: 557
+        width: 15
+        height: 19
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: f064ce4f922e700d0800000000000000
+      internalID: -3456545519152904689
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: walker_motion_41
+      rect:
+        serializedVersion: 2
+        x: 395
+        y: 489
+        width: 6
+        height: 6
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 6bd1ab6869ae68080800000000000000
+      internalID: -9185396457749209674
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: walker_motion_42
+      rect:
+        serializedVersion: 2
+        x: 1184
+        y: 492
+        width: 31
+        height: 58
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: b8e1db895b809ae50800000000000000
+      internalID: 6820992686673960587
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: walker_motion_43
+      rect:
+        serializedVersion: 2
+        x: 48
+        y: 470
+        width: 17
+        height: 19
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 01a61871b3f0ca220800000000000000
+      internalID: 2498388639755627024
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: walker_motion_44
+      rect:
+        serializedVersion: 2
+        x: 388
+        y: 436
+        width: 17
+        height: 26
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 1888beb0e41b0a1c0800000000000000
+      internalID: -4494397479350204287
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: walker_motion_45
+      rect:
+        serializedVersion: 2
+        x: 1192
+        y: 403
+        width: 43
+        height: 55
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 56ae8aeff66dbf4f0800000000000000
+      internalID: -793805132798563739
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: walker_motion_46
+      rect:
+        serializedVersion: 2
+        x: 388
+        y: 402
+        width: 11
+        height: 14
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 6c83beefb5fca5770800000000000000
+      internalID: 8600414432443185350
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: walker_motion_47
+      rect:
+        serializedVersion: 2
+        x: 426
+        y: 402
+        width: 13
+        height: 16
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 420139a91ef773e80800000000000000
+      internalID: -8198943989667000284
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: walker_motion_48
+      rect:
+        serializedVersion: 2
+        x: 1132
+        y: 400
+        width: 21
+        height: 15
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 2f7bf737e704e6e60800000000000000
+      internalID: 7957368503458052082
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: walker_motion_49
+      rect:
+        serializedVersion: 2
+        x: 1172
+        y: 405
+        width: 11
+        height: 10
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 864a293aee3db2510800000000000000
+      internalID: 1525545920695018600
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: walker_motion_50
+      rect:
+        serializedVersion: 2
+        x: 1323
+        y: 369
+        width: 19
+        height: 49
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 249703bc9ea4b81e0800000000000000
+      internalID: -2194578025416197822
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: walker_motion_51
+      rect:
+        serializedVersion: 2
+        x: 90
+        y: 396
+        width: 6
+        height: 6
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: d8c15795b63c003f0800000000000000
+      internalID: -936533856663298931
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: walker_motion_52
+      rect:
+        serializedVersion: 2
+        x: 1102
+        y: 392
+        width: 10
+        height: 9
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 5715fc977637e7b20800000000000000
+      internalID: 3134069278958899573
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: walker_motion_53
+      rect:
+        serializedVersion: 2
+        x: 20
+        y: 28
+        width: 317
+        height: 348
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: c4f86fed169d55bb0800000000000000
+      internalID: -4947809601220866228
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: walker_motion_54
+      rect:
+        serializedVersion: 2
+        x: 410
+        y: 332
+        width: 21
+        height: 34
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 58f6aed93b44d9120800000000000000
+      internalID: 2422167712834416517
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: walker_motion_55
+      rect:
+        serializedVersion: 2
+        x: 428
+        y: 318
+        width: 57
+        height: 46
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: f673d8e03f1fbf650800000000000000
+      internalID: 6267869332639659887
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: walker_motion_56
+      rect:
+        serializedVersion: 2
+        x: 893
+        y: 326
+        width: 18
+        height: 35
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: abfa057a80932d320800000000000000
+      internalID: 2581188245766320058
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: walker_motion_57
+      rect:
+        serializedVersion: 2
+        x: 1056
+        y: 360
+        width: 8
+        height: 10
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 96ef477dda33c8780800000000000000
+      internalID: -8679505560112660887
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: walker_motion_58
+      rect:
+        serializedVersion: 2
+        x: 555
+        y: 299
+        width: 63
+        height: 51
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: ef7145b7e6cedb6a0800000000000000
+      internalID: -6431724733555533826
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: walker_motion_59
+      rect:
+        serializedVersion: 2
+        x: 910
+        y: 310
+        width: 19
+        height: 45
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 6918cb93de6496a20800000000000000
+      internalID: 3056051806837440918
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: walker_motion_60
+      rect:
+        serializedVersion: 2
+        x: 1050
+        y: 338
+        width: 24
+        height: 15
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 6d3ac9a8aaae48c20800000000000000
+      internalID: 3207946852785497046
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: walker_motion_61
+      rect:
+        serializedVersion: 2
+        x: 1272
+        y: 328
+        width: 10
+        height: 7
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 30fd93cc4796d0420800000000000000
+      internalID: 2597848510426111747
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: walker_motion_62
+      rect:
+        serializedVersion: 2
+        x: 395
+        y: 4
+        width: 352
+        height: 318
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 31812080726a69290800000000000000
+      internalID: -7883931411097184237
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: walker_motion_63
+      rect:
+        serializedVersion: 2
+        x: 879
+        y: 314
+        width: 10
+        height: 11
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: d782440315c990a20800000000000000
+      internalID: 3029124096899426429
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: walker_motion_64
+      rect:
+        serializedVersion: 2
+        x: 893
+        y: 308
+        width: 18
+        height: 15
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 6a8d3a315efe19b00800000000000000
+      internalID: 833711173196306598
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: walker_motion_65
+      rect:
+        serializedVersion: 2
+        x: 1058
+        y: 306
+        width: 6
+        height: 11
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 0e441da523eb017a0800000000000000
+      internalID: -6408413146266909472
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: walker_motion_66
+      rect:
+        serializedVersion: 2
+        x: 1062
+        y: 306
+        width: 10
+        height: 9
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: dad6d56dac082f9e0800000000000000
+      internalID: -1589066109840167507
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: walker_motion_67
+      rect:
+        serializedVersion: 2
+        x: 1070
+        y: 304
+        width: 8
+        height: 10
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 83b395ed8ca005f90800000000000000
+      internalID: -6967056765702030536
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: walker_motion_68
+      rect:
+        serializedVersion: 2
+        x: 1135
+        y: 306
+        width: 7
+        height: 13
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 2fe8663bfd7f32d50800000000000000
+      internalID: 6711480409871781618
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: walker_motion_69
+      rect:
+        serializedVersion: 2
+        x: 1321
+        y: 300
+        width: 13
+        height: 23
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: ab944632a0cf75360800000000000000
+      internalID: 7158467253202340282
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: walker_motion_70
+      rect:
+        serializedVersion: 2
+        x: 1401
+        y: 299
+        width: 19
+        height: 18
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 0abd4f3d37b123c10800000000000000
+      internalID: 2031716566188743584
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: walker_motion_71
+      rect:
+        serializedVersion: 2
+        x: 1076
+        y: 302
+        width: 12
+        height: 9
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 7a43331da26bb82a0800000000000000
+      internalID: -6734088522787769177
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: walker_motion_72
+      rect:
+        serializedVersion: 2
+        x: 1337
+        y: 285
+        width: 25
+        height: 26
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 16d76022ad2607830800000000000000
+      internalID: 4066859152528801121
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: walker_motion_73
+      rect:
+        serializedVersion: 2
+        x: 1492
+        y: 295
+        width: 7
+        height: 10
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 9b464891c8e8566a0800000000000000
+      internalID: -6456597758391065415
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: walker_motion_74
+      rect:
+        serializedVersion: 2
+        x: 1492
+        y: 259
+        width: 44
+        height: 44
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 105d4b78875f58350800000000000000
+      internalID: 6018486375072191745
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: walker_motion_75
+      rect:
+        serializedVersion: 2
+        x: 292
+        y: 247
+        width: 11
+        height: 33
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: e81f3956659d04500800000000000000
+      internalID: 378541333793730958
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: walker_motion_76
+      rect:
+        serializedVersion: 2
+        x: 1006
+        y: 255
+        width: 43
+        height: 24
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: d766eb4b9b863bf30800000000000000
+      internalID: 4590127592031282813
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: walker_motion_77
+      rect:
+        serializedVersion: 2
+        x: 1054
+        y: 275
+        width: 13
+        height: 16
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 7163bbfb631762cb0800000000000000
+      internalID: -4889095865505204713
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: walker_motion_78
+      rect:
+        serializedVersion: 2
+        x: 1080
+        y: 271
+        width: 10
+        height: 11
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 71cad13ae506ef9b0800000000000000
+      internalID: -5044488573028553705
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: walker_motion_79
+      rect:
+        serializedVersion: 2
+        x: 1087
+        y: 270
+        width: 9
+        height: 12
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 539d629f9e3ed43c0800000000000000
+      internalID: -4373589069059925707
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: walker_motion_80
+      rect:
+        serializedVersion: 2
+        x: 1048
+        y: 261
+        width: 12
+        height: 9
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 2cdeb00dbf413ae70800000000000000
+      internalID: 9125160341742546370
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: walker_motion_81
+      rect:
+        serializedVersion: 2
+        x: 1079
+        y: 208
+        width: 55
+        height: 58
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 8cacd43a36b5086f0800000000000000
+      internalID: -684446659860641080
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: walker_motion_82
+      rect:
+        serializedVersion: 2
+        x: 697
+        y: 236
+        width: 12
+        height: 14
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 997ede43ab05a41b0800000000000000
+      internalID: -5671632020037572711
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: walker_motion_83
+      rect:
+        serializedVersion: 2
+        x: 1056
+        y: 241
+        width: 26
+        height: 17
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: cb673edbc2384bda0800000000000000
+      internalID: -5929970581152500036
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: walker_motion_84
+      rect:
+        serializedVersion: 2
+        x: 1280
+        y: 245
+        width: 6
+        height: 10
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 7db6f064047d1e010800000000000000
+      internalID: 1216490045420039127
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: walker_motion_85
+      rect:
+        serializedVersion: 2
+        x: 694
+        y: 227
+        width: 7
+        height: 7
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 3a33b7d15176a0bf0800000000000000
+      internalID: -357359880035945565
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: walker_motion_86
+      rect:
+        serializedVersion: 2
+        x: 715
+        y: 172
+        width: 30
+        height: 60
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: d6f41fa1d0f3297d0800000000000000
+      internalID: -2913196683436142739
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: walker_motion_87
+      rect:
+        serializedVersion: 2
+        x: 1347
+        y: 212
+        width: 17
+        height: 24
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 52687b2458192d5c0800000000000000
+      internalID: -4192128301592508891
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: walker_motion_88
+      rect:
+        serializedVersion: 2
+        x: 695
+        y: 204
+        width: 15
+        height: 18
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 1572521a54765d810800000000000000
+      internalID: 1789449975703611217
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: walker_motion_89
+      rect:
+        serializedVersion: 2
+        x: 802
+        y: 30
+        width: 310
+        height: 195
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: ed1859a5f1351ff70800000000000000
+      internalID: 9219241306332955102
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: walker_motion_90
+      rect:
+        serializedVersion: 2
+        x: 1198
+        y: 196
+        width: 27
+        height: 30
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 84956b91511faac70800000000000000
+      internalID: 8983257479671863624
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: walker_motion_91
+      rect:
+        serializedVersion: 2
+        x: 1307
+        y: 194
+        width: 15
+        height: 17
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 39c38680fe02eaac0800000000000000
+      internalID: -3842097221090132845
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: walker_motion_92
+      rect:
+        serializedVersion: 2
+        x: 322
+        y: 154
+        width: 11
+        height: 17
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: a2038ac23436687f0800000000000000
+      internalID: -610691559298944982
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: walker_motion_93
+      rect:
+        serializedVersion: 2
+        x: 1176
+        y: 28
+        width: 334
+        height: 165
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 9494bf7f799e51ae0800000000000000
+      internalID: -1579099255413716663
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: walker_motion_94
+      rect:
+        serializedVersion: 2
+        x: 407
+        y: 103
+        width: 6
+        height: 7
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 5849512e16dad4ec0800000000000000
+      internalID: -3581015492773178235
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: walker_motion_95
+      rect:
+        serializedVersion: 2
+        x: 1135
+        y: 83
+        width: 9
+        height: 21
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 8a0bca8741765cec0800000000000000
+      internalID: -3547315793862807384
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: walker_motion_96
+      rect:
+        serializedVersion: 2
+        x: 416
+        y: 86
+        width: 9
+        height: 14
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: d75aac9ea036b5870800000000000000
+      internalID: 8672634405955216765
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: walker_motion_97
+      rect:
+        serializedVersion: 2
+        x: 1129
+        y: 61
+        width: 15
+        height: 21
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: c41c2803ae87c78b0800000000000000
+      internalID: -5153110926387134132
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    outline: []
+    customData: 
+    physicsShape: []
+    bones: []
+    spriteID: 5e97eb03825dee720800000000000000
+    internalID: 0
+    vertices: []
+    indices: 
+    edges: []
+    weights: []
+    secondaryTextures: []
+    spriteCustomMetadata:
+      entries: []
+    nameFileIdTable: {}
+  mipmapLimitGroupName: 
+  pSDRemoveMatte: 0
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 

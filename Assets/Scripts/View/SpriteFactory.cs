@@ -4,7 +4,7 @@ namespace ZBD.View
 {
     /// <summary>
     /// 런타임 단색 스프라이트 생성기 — 빔·HP 바·불빛 같은 플랫 요소 전용.
-    /// 그림 있는 스프라이트(좀비·타일·크레이트)는 ArtLibrary(Resources/Art)에서 로드한다.
+    /// 그림 있는 스프라이트(좀비·벙커)는 ArtLibrary(Resources/Art)에서 로드한다.
     /// </summary>
     public static class SpriteFactory
     {
@@ -25,6 +25,27 @@ namespace ZBD.View
             }
             tex.Apply();
             return ToSprite(tex, w, h);
+        }
+
+        static Sprite _disc;
+        public static Sprite Disc
+        {
+            get
+            {
+                if (_disc != null) return _disc;
+                const int size = 64;
+                var tex = NewTexture(size, size);
+                tex.filterMode = FilterMode.Bilinear;
+                for (int y = 0; y < size; y++)
+                    for (int x = 0; x < size; x++)
+                    {
+                        float d = new Vector2(x - 31.5f, y - 31.5f).magnitude;
+                        tex.SetPixel(x, y, new Color(1, 1, 1, Mathf.Clamp01(31.5f - d)));
+                    }
+                tex.Apply();
+                _disc = Sprite.Create(tex, new Rect(0, 0, size, size), Vector2.one * 0.5f, size);
+                return _disc;
+            }
         }
 
         static Texture2D NewTexture(int w, int h)

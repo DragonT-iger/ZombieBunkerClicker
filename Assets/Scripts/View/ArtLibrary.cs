@@ -3,8 +3,7 @@ using UnityEngine;
 namespace ZBD.View
 {
     /// <summary>
-    /// Resources/Art 스프라이트 로더. 에셋은 Kenney "Top-down Shooter" 팩(CC0) 기반 —
-    /// 임포트 설정은 에디터의 ArtImportSettings가 강제한다 (PPU 64 = 타일 1장이 1 월드유닛).
+    /// Resources/Art 스프라이트 로더. 임포트 설정은 ArtImportSettings가 관리한다.
     /// </summary>
     public static class ArtLibrary
     {

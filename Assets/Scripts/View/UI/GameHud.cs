@@ -14,32 +14,26 @@ namespace ZBD.View.UI
         public Action<int, SimCommandType> OnSetSlot; // 매크로 슬롯에 블록 배치/되돌리기
         public Action<int> OnResizeSlots;             // 사용 슬롯 수 증감 (+1/-1)
         public Action OnToggleSpeed;
-        public Action<SessionTheme> OnStartSession;
+        public Action OnStartSession;
         public Action<UpgradeKind> OnBuyPermanentUpgrade;
         public Action OnBuyAutoExecutionSpeed;
         public Action OnSimulateHour;
         public Action OnCheatScrap;
         public Action OnCheatRedCoins;
-        public Action OnReturnToLobby;
         public Action OnResetSave; // 설정 > 저장 초기화
     }
 
     /// <summary>
     /// 게임 HUD (UGUI, 런타임 조립).
-    /// 레이아웃: 최하층 투명 탭 캐처(수동 수집) / 좌상단 자원 / 우상단 웨이브·배속
-    ///          / 중단 상태 스트립(벽 HP) / 하단 탭 패널 — [업그레이드] [프로그래밍] [상점] [환생].
-    /// 상점 탭은 골드/레드코인 서브탭, 프로그래밍 탭은 슬롯 리스트와 블록 선택 팝업을 보여준다.
+    /// 로비와 전투 화면은 매크로 편집기를 공유한다.
     /// </summary>
     public sealed class GameHud : MonoBehaviour
     {
         const float BottomPanelHeight = 0.40f; // 모든 하단 탭이 공유하는 패널 높이
-        const float StatusStripHeight = 0.055f;
-        const int SlotColumns = 3;              // 매크로 슬롯은 3열 스크롤 (블록이 짧아 한눈에 많이 보이게)
-
-        // 업그레이드 그리드 (스크롤 content 내부, 픽셀 단위 — 기준 해상도 1080x1920)
-        const float UpgradeRowHeight = 230f;
-        const float SlotRowHeight = 170f;
-        const float BlockPickerRowHeight = 170f;
+        const int SlotColumns = 4;
+        const float SlotRowHeight = 220f;
+        static readonly Color SlotPaper = new Color32(255, 242, 211, 255);
+        const float BlockPickerRowHeight = 160f;
         const float SlotFailureSeconds = 0.45f;
         const float UpgradeCellPad = 10f;
 
@@ -48,46 +42,63 @@ namespace ZBD.View.UI
 
         Text _scrapText;
         Text _ammoText;
-        Text _coinText;
+        Text _coinText, _redCoinText;
         Text _dayText;
         Text _speedText;
-        Text _zombieText;
-        RectTransform _wallBarFill;
-        Text _wallText;
-        RectTransform _phaseBarFill;
+        enum Icon
+        {
+            Scrap, Ammo, Gold, RedCoin,
+            Attack, Speed, Crit, Damage,
+            Heart, Armor, Regen, Magnet,
+            Gather, Capacity, Settings, FastForward
+        }
 
-        readonly Dictionary<UpgradeKind, Text> _upgradeLabels = new Dictionary<UpgradeKind, Text>();
-        readonly Dictionary<UpgradeKind, Text> _goldUpgradeLabels = new Dictionary<UpgradeKind, Text>();
+        static readonly (UpgradeKind kind, string name, Icon icon)[] Stats =
+        {
+            (UpgradeKind.Attack, "공격력", Icon.Attack),
+            (UpgradeKind.AttackSpeed, "공격 속도", Icon.Speed),
+            (UpgradeKind.Crit, "치명타 확률", Icon.Crit),
+            (UpgradeKind.CritDamage, "치명타 피해", Icon.Damage),
+            (UpgradeKind.Wall, "벙커 체력", Icon.Heart),
+            (UpgradeKind.Armor, "방어력", Icon.Armor),
+            (UpgradeKind.Regen, "체력 재생", Icon.Regen),
+            (UpgradeKind.ScrapGain, "고철 수집", Icon.Magnet),
+            (UpgradeKind.AmmoGather, "탄약 수집", Icon.Gather),
+            (UpgradeKind.AmmoCap, "탄약 최대치", Icon.Capacity),
+        };
+
+        sealed class UpgradeRow
+        {
+            public Text Title, Value, Cost;
+            public Image Price;
+        }
+
+        readonly Sprite[] _icons = new Sprite[16];
+        readonly UpgradeRow[] _upgrades = new UpgradeRow[Stats.Length];
+        readonly UpgradeRow[] _permanent = new UpgradeRow[Stats.Length];
 
         // 탭
         RectTransform _upgradeTab;
         RectTransform _programTab;
-        RectTransform _shopTab;
+        RectTransform _battle, _battleContent, _lobbyContent;
         RectTransform _goldShopTab;
         RectTransform _redCoinShopTab;
-        RectTransform _rebirthTab;
-        Image _upgradeTabButton;
-        Image _programTabButton;
-        Image _shopTabButton;
-        Image _rebirthTabButton;
-        Image _goldShopButton;
-        Image _redCoinShopButton;
+        Text _lobbyGold, _lobbyRed, _lastRun;
+        readonly (Image background, RectTransform marker)[] _nav =
+            new (Image, RectTransform)[2];
+        readonly Image[] _lobbyButtons = new Image[3];
         Button _autoSpeedButton;
         Text _autoSpeedButtonText;
         Button _simulateHourButton;
-        Text _simulateHourButtonText;
 
-        enum BottomTab { Upgrade, Program, Shop, Rebirth }
-        enum ShopTab { Gold, RedCoin }
-
-        // 업그레이드 탭 상세 그리드
-        RectTransform _upgradeGrid;
+        enum BottomTab { Upgrade, Program }
+        enum LobbyTab { Gold, RedCoin, Program }
 
         // 프로그래밍 탭 (슬롯 UI는 사용/보유 슬롯 수에 맞춰 동적 조립)
         RectTransform _slotArea;
         Text _slotCountText;
         Text[] _slotLabels;
-        Image[] _slotButtons;
+        Image[] _slotButtons, _slotIcons;
         Text[] _failCountLabels;  // 슬롯별 실패 횟수 배지 (성공은 표시 안 함)
         int[] _failCounts;        // 재시작 전까지 슬롯별 실패 누적
         int _slotCapacity; // 보유(언락된) 슬롯 수 — 상태에서 동기화
@@ -98,9 +109,6 @@ namespace ZBD.View.UI
         RectTransform _awayPanel;
         Text _awayText;
         RectTransform _lobbyPanel;
-        RectTransform _breachPanel;
-        Text _breachTitle;
-        Text _breachBody;
         RectTransform _settingsPanel;
         RectTransform _cheatPanel;
         Text _soundToggleText;
@@ -137,12 +145,12 @@ namespace ZBD.View.UI
 
         void Build(Transform root)
         {
-            BuildTapCatcher(root); // 최하층 — 나머지 UI가 전부 위에 얹힌다
-            BuildTopBar(root);
-            BuildStatusStrip(root);
-            BuildBottomPanel(root);
+            _battle = UiFactory.Panel(root, "Battle", Vector2.zero, Vector2.one, Color.clear);
+            BuildTapCatcher(_battle);
+            BuildTopBar(_battle);
+            BuildBottomPanel(_battle);
+            BuildLobby(root);
             BuildOverlays(root);
-            SelectTab(BottomTab.Upgrade);
         }
 
         // ---- 최하층: 화면 아무 데나 탭 = 수동 수집 (클리커) ----
@@ -157,61 +165,74 @@ namespace ZBD.View.UI
             button.onClick.AddListener(() => _callbacks.OnTapCollect());
         }
 
-        // ---- 상단: 좌측 자원(비상호작용) / 우측 웨이브·배속 ----
+        Sprite IconSprite(Icon icon)
+        {
+            int index = (int)icon;
+            if (_icons[index] == null)
+            {
+                var tex = ArtLibrary.Load("hud_icons").texture;
+                float cell = tex.width / 4f;
+                var rect = new Rect(index % 4 * cell, (3 - index / 4) * cell, cell, cell);
+                _icons[index] = Sprite.Create(tex, rect, Vector2.one * 0.5f, 100, 0, SpriteMeshType.FullRect);
+            }
+            return _icons[index];
+        }
+
+        Image AddIcon(Transform parent, Icon icon, float left, float bottom, float right, float top)
+        {
+            var rt = UiFactory.Panel(parent, icon.ToString(), new Vector2(left, bottom),
+                new Vector2(right, top), Color.clear);
+            var img = rt.gameObject.AddComponent<Image>();
+            img.sprite = IconSprite(icon);
+            img.preserveAspect = true;
+            img.raycastTarget = false;
+            return img;
+        }
+
+        static Text Fit(Text label)
+        {
+            label.fontStyle = FontStyle.Bold;
+            label.resizeTextForBestFit = true;
+            label.resizeTextMaxSize = label.fontSize;
+            label.resizeTextMinSize = 16;
+            label.horizontalOverflow = HorizontalWrapMode.Wrap;
+            label.verticalOverflow = VerticalWrapMode.Truncate;
+            label.raycastTarget = false;
+            return label;
+        }
 
         void BuildTopBar(Transform root)
         {
-            var top = UiFactory.Panel(root, "TopBar",
-                new Vector2(0f, 0.90f), new Vector2(1f, 1f), Color.clear);
+            var top = UiFactory.Panel(root, "TopBar", new Vector2(0, 0.91f), Vector2.one, Color.clear);
+            _scrapText = Resource(top, Icon.Scrap, 0.012f, 0.51f);
+            _ammoText = Resource(top, Icon.Ammo, 0.19f, 0.51f);
+            _coinText = Resource(top, Icon.Gold, 0.012f, 0.05f);
+            _redCoinText = Resource(top, Icon.RedCoin, 0.19f, 0.05f);
 
-            _scrapText = StatLabel(top, "Scrap", 0);
-            _ammoText = StatLabel(top, "Ammo", 1);
-            _coinText = StatLabel(top, "Coin", 2);
+            _dayText = Fit(UiFactory.Label(top, "Session", "로비", 42, TextAnchor.MiddleCenter,
+                UiFactory.TextMain, new Vector2(0.365f, 0.10f), new Vector2(0.655f, 0.98f)));
+            var outline = _dayText.gameObject.AddComponent<Outline>();
+            outline.effectColor = new Color32(36, 23, 24, 245);
+            outline.effectDistance = new Vector2(3, -3);
 
-            _dayText = UiFactory.Label(top, "Session", "로비", 40,
-                TextAnchor.UpperRight, UiFactory.TextMain,
-                new Vector2(0.5f, 0.55f), new Vector2(1f, 1f),
-                new Vector2(0f, 0f), new Vector2(-28f, -18f));
-
-            UiFactory.TextButton(top, "Speed", "x1", 36,
+            var speed = UiFactory.TextButton(top, "Speed", "x1", 38,
                 UiFactory.PanelDark, () => _callbacks.OnToggleSpeed(),
-                new Vector2(0.80f, 0.05f), new Vector2(0.97f, 0.50f), out _speedText);
-
-            UiFactory.TextButton(top, "Settings", "설정", 32,
-                UiFactory.PanelDark, OpenSettings,
-                new Vector2(0.60f, 0.05f), new Vector2(0.78f, 0.50f), out _);
+                new Vector2(0.71f, 0.30f), new Vector2(0.875f, 0.90f), out _speedText);
+            _speedText.rectTransform.anchorMin = new Vector2(0.38f, 0);
+            AddIcon(speed.transform, Icon.FastForward, 0.05f, 0.12f, 0.47f, 0.9f);
+            var settings = UiFactory.TextButton(top, "Settings", "", 32, UiFactory.PanelDark, OpenSettings,
+                new Vector2(0.89f, 0.30f), new Vector2(0.987f, 0.90f), out _);
+            AddIcon(settings.transform, Icon.Settings, 0.07f, 0.07f, 0.93f, 0.93f);
         }
 
-        static Text StatLabel(Transform parent, string name, int row)
+        Text Resource(Transform parent, Icon icon, float x, float y)
         {
-            float top = 1f - row * 0.33f;
-            return UiFactory.Label(parent, name, "", 36,
-                TextAnchor.UpperLeft, UiFactory.TextMain,
-                new Vector2(0f, top - 0.33f), new Vector2(0.5f, top),
-                new Vector2(28f, 0f), new Vector2(0f, -12f));
-        }
-
-        // ---- 중단: 벽 HP / 좀비 / 웨이브 진행 스트립 ----
-
-        void BuildStatusStrip(Transform root)
-        {
-            var strip = UiFactory.Panel(root, "StatusStrip",
-                new Vector2(0f, BottomPanelHeight),
-                new Vector2(1f, BottomPanelHeight + StatusStripHeight),
-                UiFactory.PanelDark);
-
-            _wallBarFill = UiFactory.Bar(strip, "WallBar", UiFactory.HpGreen,
-                new Vector2(0.03f, 0.18f), new Vector2(0.55f, 0.55f));
-            _wallText = UiFactory.Label(strip, "WallText", "벽 100/100", 30,
-                TextAnchor.UpperLeft, UiFactory.TextMain,
-                new Vector2(0.03f, 0.55f), new Vector2(0.55f, 1f));
-
-            _zombieText = UiFactory.Label(strip, "Zombies", "", 34,
-                TextAnchor.MiddleRight, UiFactory.Danger,
-                new Vector2(0.58f, 0.1f), new Vector2(0.97f, 0.9f));
-
-            _phaseBarFill = UiFactory.Bar(strip, "PhaseBar", UiFactory.Accent,
-                new Vector2(0f, 0f), new Vector2(1f, 0.07f));
+            var rt = UiFactory.Panel(parent, icon + "Amount", new Vector2(x, y),
+                new Vector2(x + 0.17f, y + 0.41f), UiFactory.PanelDark);
+            rt.GetComponent<Image>().raycastTarget = false;
+            AddIcon(rt, icon, 0.025f, 0.04f, 0.36f, 0.98f);
+            return Fit(UiFactory.Label(rt, "Amount", "", 32, TextAnchor.MiddleLeft, UiFactory.TextMain,
+                new Vector2(0.38f, 0.04f), new Vector2(0.97f, 0.98f)));
         }
 
         // ---- 하단: 탭 패널 ----
@@ -221,49 +242,63 @@ namespace ZBD.View.UI
             var panel = UiFactory.Panel(root, "BottomPanel",
                 new Vector2(0f, 0f), new Vector2(1f, BottomPanelHeight), UiFactory.PanelMid);
 
-            // 모든 메인 탭이 같은 높이의 탭 바와 콘텐츠 영역을 공유한다.
-            var tabBar = UiFactory.Panel(panel, "TabBar",
-                new Vector2(0f, 0.88f), new Vector2(1f, 1f), UiFactory.PanelDark);
-            var upgradeBtn = UiFactory.TextButton(tabBar, "TabUpgrade", "업그레이드", 31,
-                UiFactory.AccentDim, () => SelectTab(BottomTab.Upgrade),
-                new Vector2(0f, 0f), new Vector2(0.25f, 1f), out _);
-            var programBtn = UiFactory.TextButton(tabBar, "TabProgram", "프로그래밍", 31,
-                UiFactory.PanelDark, () => SelectTab(BottomTab.Program),
-                new Vector2(0.25f, 0f), new Vector2(0.50f, 1f), out _);
-            var shopBtn = UiFactory.TextButton(tabBar, "TabShop", "상점", 31,
-                UiFactory.PanelDark, () => SelectTab(BottomTab.Shop),
-                new Vector2(0.50f, 0f), new Vector2(0.75f, 1f), out _);
-            var rebirthBtn = UiFactory.TextButton(tabBar, "TabRebirth", "환생", 31,
-                UiFactory.PanelDark, () => SelectTab(BottomTab.Rebirth),
-                new Vector2(0.75f, 0f), new Vector2(1f, 1f), out _);
-            _upgradeTabButton = upgradeBtn.GetComponent<Image>();
-            _programTabButton = programBtn.GetComponent<Image>();
-            _shopTabButton = shopBtn.GetComponent<Image>();
-            _rebirthTabButton = rebirthBtn.GetComponent<Image>();
+            // 휴대폰 제스처 영역 위에 탭 바를 두고 그 위의 공간만 콘텐츠에 사용한다.
+            const float barHeight = 0.22f;
+            float inset = Screen.safeArea.yMin / Mathf.Max(1, Screen.height) / BottomPanelHeight;
+            var bar = UiFactory.Panel(panel, "TabBar", new Vector2(0, inset),
+                new Vector2(1, inset + barHeight), UiFactory.PanelDark);
+            var icons = ArtLibrary.Load("tab_icons").texture;
+            BuildTabButton(bar, icons, BottomTab.Upgrade);
+            BuildTabButton(bar, icons, BottomTab.Program);
+            _battleContent = UiFactory.Panel(panel, "TabContent", new Vector2(0, inset + barHeight),
+                Vector2.one, Color.clear);
+            BuildUpgradeTab(_battleContent);
+            BuildProgramTab(_battleContent);
+        }
 
-            BuildUpgradeTab(panel);
-            BuildProgramTab(panel);
-            BuildShopTab(panel);
-            BuildRebirthTab(panel);
+        void BuildTabButton(Transform bar, Texture2D icons, BottomTab tab)
+        {
+            int index = (int)tab;
+            float width = 1f / _nav.Length;
+            var cellPanel = UiFactory.Panel(bar, "Tab" + tab, new Vector2(index * width, 0),
+                new Vector2((index + 1) * width, 1), UiFactory.PanelDark);
+            var button = cellPanel.gameObject.AddComponent<Button>();
+            button.targetGraphic = cellPanel.GetComponent<Image>();
+            button.onClick.AddListener(() => SelectTab(tab));
+
+            AddTabIcon(cellPanel, icons, index);
+            var marker = UiFactory.Panel(button.transform, "Selected", new Vector2(0.04f, 0.95f),
+                new Vector2(0.96f, 1), Color.clear);
+            var line = marker.gameObject.AddComponent<Image>();
+            line.color = UiFactory.Accent;
+            line.raycastTarget = false;
+            _nav[index] = (button.image, marker);
+        }
+
+        static void AddTabIcon(Transform cellPanel, Texture2D icons, int index)
+        {
+            var icon = UiFactory.Panel(cellPanel, "Icon", new Vector2(0.15f, 0.06f),
+                new Vector2(0.85f, 0.94f), Color.clear).gameObject.AddComponent<Image>();
+            float cell = icons.width / 2f;
+            var rect = new Rect(index % 2 * cell, (1 - index / 2) * cell, cell, cell);
+            icon.sprite = Sprite.Create(icons, rect, Vector2.one * 0.5f, 100, 0, SpriteMeshType.FullRect);
+            icon.preserveAspect = true;
+            icon.raycastTarget = false;
         }
 
         void SelectTab(BottomTab tab)
         {
             _upgradeTab.gameObject.SetActive(tab == BottomTab.Upgrade);
             _programTab.gameObject.SetActive(tab == BottomTab.Program);
-            _shopTab.gameObject.SetActive(tab == BottomTab.Shop);
-            _rebirthTab.gameObject.SetActive(tab == BottomTab.Rebirth);
-            _upgradeTabButton.color = tab == BottomTab.Upgrade ? UiFactory.AccentDim : UiFactory.PanelDark;
-            _programTabButton.color = tab == BottomTab.Program ? UiFactory.AccentDim : UiFactory.PanelDark;
-            _shopTabButton.color = tab == BottomTab.Shop ? UiFactory.AccentDim : UiFactory.PanelDark;
-            _rebirthTabButton.color = tab == BottomTab.Rebirth ? UiFactory.AccentDim : UiFactory.PanelDark;
+            for (int i = 0; i < _nav.Length; i++)
+            {
+                bool selected = i == (int)tab;
+                var item = _nav[i];
+                item.background.color = selected ? UiFactory.PanelMid : UiFactory.PanelDark;
+                item.marker.gameObject.SetActive(selected);
+            }
         }
 
-        // 스크롤 content 내부 픽셀 셀 (2열, 위에서부터 행 단위)
-        static Vector2 CellOffsetMin(int row) =>
-            new Vector2(0f, -(row + 1) * UpgradeRowHeight + UpgradeCellPad);
-        static Vector2 CellOffsetMax(int row) =>
-            new Vector2(0f, -row * UpgradeRowHeight - UpgradeCellPad);
         /// <summary>그리드 셀의 가로 앵커 (min.x, max.x). 좌우 여백 0.04, 셀 간격 0.04.</summary>
         static Vector2 CellAnchorX(int col, int columns = 2)
         {
@@ -275,177 +310,157 @@ namespace ZBD.View.UI
         void BuildUpgradeTab(Transform panel)
         {
             _upgradeTab = UiFactory.Panel(panel, "UpgradeTab",
-                new Vector2(0f, 0f), new Vector2(1f, 0.88f), Color.clear);
-
-            // 업그레이드 그리드 — 세로 스크롤(휠), 상세 정보 표시
-            _upgradeGrid = UiFactory.Panel(_upgradeTab, "UpgradeGrid",
                 Vector2.zero, Vector2.one, Color.clear);
 
-            const int rows = 5;
-            var content = UiFactory.ScrollView(_upgradeGrid, "Scroll",
-                new Vector2(0.02f, 0.02f), new Vector2(0.98f, 0.98f),
-                rows * UpgradeRowHeight);
-
-            UpgradeButton(content, UpgradeKind.Attack, 0, 0);
-            UpgradeButton(content, UpgradeKind.AttackSpeed, 1, 0);
-            UpgradeButton(content, UpgradeKind.Crit, 0, 1);
-            UpgradeButton(content, UpgradeKind.CritDamage, 1, 1);
-            UpgradeButton(content, UpgradeKind.Wall, 0, 2);
-            UpgradeButton(content, UpgradeKind.Armor, 1, 2);
-            UpgradeButton(content, UpgradeKind.Regen, 0, 3);
-            UpgradeButton(content, UpgradeKind.ScrapGain, 1, 3);
-            UpgradeButton(content, UpgradeKind.AmmoGather, 0, 4);
-            UpgradeButton(content, UpgradeKind.AmmoCap, 1, 4);
+            BuildUpgradeList(_upgradeTab, false);
         }
 
-        void UpgradeButton(Transform parent, UpgradeKind kind, int col, int row)
+        void BuildUpgradeList(Transform parent, bool permanent)
         {
-            var ax = CellAnchorX(col);
-            var button = UiFactory.TextButton(parent, $"Upgrade_{kind}", "", 32,
-                UiFactory.PanelDark, () => _callbacks.OnUpgrade(kind),
-                new Vector2(ax.x, 1f), new Vector2(ax.y, 1f), out Text label,
-                CellOffsetMin(row), CellOffsetMax(row));
-            button.onClick.RemoveAllListeners();
-            button.gameObject.AddComponent<HoldRepeatButton>()
-                .Initialize(() => _callbacks.OnUpgrade(kind));
-            _upgradeLabels[kind] = label;
+            // 기준 해상도에서 강화 4행, 상점 3행을 표시한다.
+            float rowHeight = permanent ? 142f : 146f;
+            var content = UiFactory.ScrollView(parent, "Scroll",
+                new Vector2(0.012f, 0.012f), new Vector2(0.988f, permanent ? 0.84f : 0.988f),
+                Stats.Length * rowHeight);
+            for (int i = 0; i < Stats.Length; i++)
+            {
+                var stat = Stats[i];
+                var rt = UiFactory.Panel(content, (permanent ? "GoldUpgrade_" : "Upgrade_") + stat.kind,
+                    new Vector2(0, 1), Vector2.one, new Color32(255, 242, 211, 255),
+                    new Vector2(0, -(i + 1) * rowHeight + 3), new Vector2(0, -i * rowHeight - 3));
+                var button = rt.gameObject.AddComponent<Button>();
+                button.targetGraphic = rt.GetComponent<Image>();
+                if (permanent) button.onClick.AddListener(() => _callbacks.OnBuyPermanentUpgrade(stat.kind));
+                else rt.gameObject.AddComponent<HoldRepeatButton>().Initialize(() => _callbacks.OnUpgrade(stat.kind));
+
+                AddIcon(rt, stat.icon, 0.018f, 0.09f, 0.144f, 0.93f);
+                var row = new UpgradeRow();
+                row.Title = Fit(UiFactory.Label(rt, "Stat", "", 38, TextAnchor.MiddleLeft, UiFactory.PanelDark,
+                    new Vector2(0.16f, 0.49f), new Vector2(0.695f, 0.94f)));
+                row.Value = Fit(UiFactory.Label(rt, "Value", "", 32, TextAnchor.MiddleLeft, new Color32(54, 78, 69, 255),
+                    new Vector2(0.16f, 0.08f), new Vector2(0.695f, 0.5f)));
+                var price = UiFactory.Panel(rt, "Price", new Vector2(0.705f, 0.15f),
+                    new Vector2(0.977f, 0.85f), UiFactory.Accent);
+                row.Price = price.GetComponent<Image>();
+                AddIcon(price, permanent ? Icon.Gold : Icon.Scrap, 0.045f, 0.12f, 0.33f, 0.90f);
+                row.Cost = Fit(UiFactory.Label(price, "Cost", "", 39, TextAnchor.MiddleCenter, UiFactory.PanelDark,
+                    new Vector2(0.32f, 0.05f), new Vector2(0.95f, 0.97f)));
+                (permanent ? _permanent : _upgrades)[i] = row;
+            }
         }
 
         void BuildProgramTab(Transform panel)
         {
             _programTab = UiFactory.Panel(panel, "ProgramTab",
-                new Vector2(0f, 0f), new Vector2(1f, 0.88f), Color.clear);
+                Vector2.zero, Vector2.one, Color.clear);
 
-            // 컨트롤 바: 좌측 짧은 힌트 / 우측 [-] n/보유 [+]
-            var controlBar = UiFactory.Panel(_programTab, "SlotControlBar",
-                new Vector2(0f, 0.84f), new Vector2(1f, 0.96f), UiFactory.PanelDark);
-            UiFactory.Label(controlBar, "Hint",
-                "슬롯 탭 = 블록 선택", 28,
-                TextAnchor.MiddleLeft, UiFactory.TextDim,
-                new Vector2(0.04f, 0f), new Vector2(0.62f, 1f));
-            UiFactory.TextButton(controlBar, "SlotMinus", "-", 36, UiFactory.PanelMid,
+            var bar = UiFactory.Panel(_programTab, "SlotControlBar",
+                new Vector2(0, 0.78f), Vector2.one, UiFactory.PanelDark);
+            Fit(UiFactory.Label(bar, "Title", "자동 실행", 44, TextAnchor.MiddleLeft, UiFactory.TextMain,
+                new Vector2(0.04f, 0), new Vector2(0.57f, 1)));
+            UiFactory.TextButton(bar, "SlotMinus", "−", 44, UiFactory.PanelMid,
                 () => _callbacks.OnResizeSlots(-1),
-                new Vector2(0.66f, 0.1f), new Vector2(0.75f, 0.9f), out _);
-            _slotCountText = UiFactory.Label(controlBar, "SlotCount", "", 26,
-                TextAnchor.MiddleCenter, UiFactory.TextMain,
-                new Vector2(0.75f, 0f), new Vector2(0.87f, 1f));
-            UiFactory.TextButton(controlBar, "SlotPlus", "+", 36, UiFactory.PanelMid,
+                new Vector2(0.62f, 0.13f), new Vector2(0.72f, 0.87f), out _);
+            _slotCountText = Fit(UiFactory.Label(bar, "SlotCount", "", 34, TextAnchor.MiddleCenter,
+                UiFactory.TextMain, new Vector2(0.72f, 0), new Vector2(0.86f, 1)));
+            UiFactory.TextButton(bar, "SlotPlus", "+", 44, UiFactory.AccentDim,
                 () => _callbacks.OnResizeSlots(+1),
-                new Vector2(0.87f, 0.1f), new Vector2(0.96f, 0.9f), out _);
+                new Vector2(0.86f, 0.13f), new Vector2(0.96f, 0.87f), out _);
 
-            // 매크로 슬롯 영역 — 활성 슬롯만 표시하는 3열 스크롤 (SlotColumns)
             _slotArea = UiFactory.ScrollView(_programTab, "SlotArea",
-                new Vector2(0.04f, 0.04f), new Vector2(0.96f, 0.80f), SlotRowHeight);
+                new Vector2(0, 0.015f), new Vector2(1, 0.775f), SlotRowHeight);
             _slotCapacity = _routines.Slots.Length;
             RebuildSlots();
         }
 
-        void BuildShopTab(Transform panel)
+        void BuildLobby(Transform root)
         {
-            _shopTab = UiFactory.Panel(panel, "ShopTab",
-                new Vector2(0f, 0f), new Vector2(1f, 0.88f), Color.clear);
+            _lobbyPanel = UiFactory.Panel(root, "Lobby", Vector2.zero, Vector2.one, Color.clear);
+            _lobbyPanel.gameObject.AddComponent<Image>().color = UiFactory.PanelDark;
+            var art = UiFactory.Panel(_lobbyPanel, "Camp", new Vector2(0, 0.62f), Vector2.one, Color.clear);
+            art.gameObject.AddComponent<Image>().sprite = ArtLibrary.Load("lobby");
 
-            var shopTabBar = UiFactory.Panel(_shopTab, "ShopTabBar",
-                new Vector2(0f, 0.86f), new Vector2(1f, 1f), UiFactory.PanelDark);
-            var goldButton = UiFactory.TextButton(shopTabBar, "GoldShop", "골드 상점", 32,
-                UiFactory.AccentDim, () => SelectShopTab(ShopTab.Gold),
-                new Vector2(0f, 0f), new Vector2(0.5f, 1f), out _);
-            var redCoinButton = UiFactory.TextButton(shopTabBar, "RedCoinShop", "레드코인 상점", 32,
-                UiFactory.PanelDark, () => SelectShopTab(ShopTab.RedCoin),
-                new Vector2(0.5f, 0f), new Vector2(1f, 1f), out _);
-            _goldShopButton = goldButton.GetComponent<Image>();
-            _redCoinShopButton = redCoinButton.GetComponent<Image>();
+            var top = UiFactory.Panel(_lobbyPanel, "Wallet", new Vector2(0, 0.91f), Vector2.one, Color.clear);
+            _lobbyGold = Resource(top, Icon.Gold, 0.025f, 0.27f);
+            _lobbyRed = Resource(top, Icon.RedCoin, 0.21f, 0.27f);
+            var settings = UiFactory.TextButton(top, "Settings", "", 32, UiFactory.PanelDark, OpenSettings,
+                new Vector2(0.878f, 0.18f), new Vector2(0.978f, 0.78f), out _);
+            AddIcon(settings.transform, Icon.Settings, 0.08f, 0.08f, 0.92f, 0.92f);
+            var title = Fit(UiFactory.Label(art, "GameTitle", "좀비 벙커 디펜스", 77,
+                TextAnchor.MiddleCenter, UiFactory.TextMain, new Vector2(0.04f, 0.56f), new Vector2(0.96f, 0.81f)));
+            var outline = title.gameObject.AddComponent<Outline>();
+            outline.effectColor = new Color32(45, 30, 25, 255);
+            outline.effectDistance = new Vector2(5, -6);
+            _lastRun = Fit(UiFactory.Label(_lobbyPanel, "LastRun", "", 32, TextAnchor.MiddleCenter,
+                UiFactory.Accent, new Vector2(0.025f, 0.568f), new Vector2(0.975f, 0.62f)));
 
-            BuildGoldShopTab(_shopTab);
-            BuildRedCoinShopTab(_shopTab);
-            SelectShopTab(ShopTab.Gold);
+            float inset = Screen.safeArea.yMin / Mathf.Max(1, Screen.height);
+            var start = UiFactory.TextButton(_lobbyPanel, "StartSession", "게임 시작", 52,
+                UiFactory.Accent, () => _callbacks.OnStartSession(),
+                new Vector2(0.05f, inset + 0.014f), new Vector2(0.95f, inset + 0.094f), out var startText);
+            startText.color = UiFactory.PanelDark;
+            AddIcon(start.transform, Icon.FastForward, 0.77f, 0.2f, 0.92f, 0.8f);
+
+            var bar = UiFactory.Panel(_lobbyPanel, "LobbyTabs", new Vector2(0, 0.5f), new Vector2(1, 0.568f),
+                UiFactory.PanelDark);
+            var icons = ArtLibrary.Load("tab_icons").texture;
+            for (int i = 0; i < _lobbyButtons.Length; i++)
+            {
+                var tab = (LobbyTab)i;
+                float width = 1f / _lobbyButtons.Length;
+                var slot = UiFactory.Panel(bar, tab.ToString(), new Vector2(i * width, 0),
+                    new Vector2((i + 1) * width, 1), UiFactory.PanelDark);
+                var button = slot.gameObject.AddComponent<Button>();
+                _lobbyButtons[i] = slot.GetComponent<Image>();
+                button.targetGraphic = _lobbyButtons[i];
+                button.onClick.AddListener(() => SelectLobbyTab(tab));
+                if (tab == LobbyTab.Program) AddTabIcon(slot, icons, (int)BottomTab.Program);
+                else AddIcon(slot, tab == LobbyTab.Gold ? Icon.Gold : Icon.RedCoin, 0.15f, 0.08f, 0.85f, 0.92f);
+            }
+            _lobbyContent = UiFactory.Panel(_lobbyPanel, "LobbyContent",
+                new Vector2(0, inset + 0.108f), new Vector2(1, 0.5f), UiFactory.PanelMid);
+            _goldShopTab = UiFactory.Panel(_lobbyContent, "Permanent", Vector2.zero, Vector2.one, Color.clear);
+            Fit(UiFactory.Label(_goldShopTab, "Title", "영구 강화", 40, TextAnchor.MiddleCenter, UiFactory.TextMain,
+                new Vector2(0, 0.84f), Vector2.one));
+            BuildUpgradeList(_goldShopTab, true);
+
+            _redCoinShopTab = UiFactory.Panel(_lobbyContent, "Automation", Vector2.zero, Vector2.one, Color.clear);
+            Fit(UiFactory.Label(_redCoinShopTab, "Title", "자동화 영구 강화", 42, TextAnchor.MiddleCenter,
+                UiFactory.TextMain, new Vector2(0, 0.75f), Vector2.one));
+            _autoSpeedButton = UiFactory.TextButton(_redCoinShopTab, "AutoExecutionSpeed", "", 35,
+                UiFactory.AccentDim, () => _callbacks.OnBuyAutoExecutionSpeed(),
+                new Vector2(0.08f, 0.35f), new Vector2(0.92f, 0.73f), out _autoSpeedButtonText);
+            Fit(UiFactory.Label(_redCoinShopTab, "Guide",
+                $"한 판에서 {SimBalance.ClearedWavesPerRedCoin}웨이브를 돌파할 때마다 레드코인 1개를 받아요.",
+                30, TextAnchor.MiddleCenter, UiFactory.TextMain, new Vector2(0.04f, 0.08f), new Vector2(0.96f, 0.32f)));
         }
 
-        void SelectShopTab(ShopTab tab)
+        void SelectLobbyTab(LobbyTab tab)
         {
-            _goldShopTab.gameObject.SetActive(tab == ShopTab.Gold);
-            _redCoinShopTab.gameObject.SetActive(tab == ShopTab.RedCoin);
-            _goldShopButton.color = tab == ShopTab.Gold ? UiFactory.AccentDim : UiFactory.PanelDark;
-            _redCoinShopButton.color = tab == ShopTab.RedCoin ? UiFactory.AccentDim : UiFactory.PanelDark;
+            _goldShopTab.gameObject.SetActive(tab == LobbyTab.Gold);
+            _redCoinShopTab.gameObject.SetActive(tab == LobbyTab.RedCoin);
+            _programTab.gameObject.SetActive(tab == LobbyTab.Program);
+            for (int i = 0; i < _lobbyButtons.Length; i++)
+                _lobbyButtons[i].color = i == (int)tab ? UiFactory.AccentDim : UiFactory.PanelDark;
         }
 
-        void BuildGoldShopTab(Transform panel)
+        void ShowScreen(bool battle)
         {
-            _goldShopTab = UiFactory.Panel(panel, "GoldShopTab",
-                new Vector2(0f, 0f), new Vector2(1f, 0.86f), Color.clear);
-
-            UiFactory.Label(_goldShopTab, "Title", "골드 상점 · 영구 기본 강화", 40,
-                TextAnchor.UpperCenter, UiFactory.Accent,
-                new Vector2(0.05f, 0.84f), new Vector2(0.95f, 0.98f));
-
-            const int rows = 5;
-            var content = UiFactory.ScrollView(_goldShopTab, "Scroll",
-                new Vector2(0.02f, 0.02f), new Vector2(0.98f, 0.84f),
-                rows * UpgradeRowHeight);
-
-            GoldUpgradeButton(content, UpgradeKind.Attack, 0, 0);
-            GoldUpgradeButton(content, UpgradeKind.AttackSpeed, 1, 0);
-            GoldUpgradeButton(content, UpgradeKind.Crit, 0, 1);
-            GoldUpgradeButton(content, UpgradeKind.CritDamage, 1, 1);
-            GoldUpgradeButton(content, UpgradeKind.Wall, 0, 2);
-            GoldUpgradeButton(content, UpgradeKind.Armor, 1, 2);
-            GoldUpgradeButton(content, UpgradeKind.Regen, 0, 3);
-            GoldUpgradeButton(content, UpgradeKind.ScrapGain, 1, 3);
-            GoldUpgradeButton(content, UpgradeKind.AmmoGather, 0, 4);
-            GoldUpgradeButton(content, UpgradeKind.AmmoCap, 1, 4);
-        }
-
-        void GoldUpgradeButton(Transform parent, UpgradeKind kind, int col, int row)
-        {
-            var ax = CellAnchorX(col);
-            UiFactory.TextButton(parent, $"GoldUpgrade_{kind}", "", 30,
-                UiFactory.PanelDark, () => _callbacks.OnBuyPermanentUpgrade(kind),
-                new Vector2(ax.x, 1f), new Vector2(ax.y, 1f), out Text label,
-                CellOffsetMin(row), CellOffsetMax(row));
-            _goldUpgradeLabels[kind] = label;
-        }
-
-        void BuildRedCoinShopTab(Transform panel)
-        {
-            _redCoinShopTab = UiFactory.Panel(panel, "RedCoinShopTab",
-                new Vector2(0f, 0f), new Vector2(1f, 0.86f), Color.clear);
-
-            UiFactory.Label(_redCoinShopTab, "Title", "자동화 영구 강화", 44,
-                TextAnchor.UpperCenter, UiFactory.Accent,
-                new Vector2(0.05f, 0.82f), new Vector2(0.95f, 0.96f));
-            UiFactory.Label(_redCoinShopTab, "Guide",
-                "레드코인 업그레이드는 사망해도 유지됩니다.", 30,
-                TextAnchor.UpperCenter, UiFactory.TextDim,
-                new Vector2(0.06f, 0.68f), new Vector2(0.94f, 0.82f));
-            _autoSpeedButton = UiFactory.TextButton(_redCoinShopTab, "AutoExecutionSpeed",
-                "", 34, UiFactory.AccentDim,
-                () => _callbacks.OnBuyAutoExecutionSpeed(),
-                new Vector2(0.12f, 0.39f), new Vector2(0.88f, 0.66f),
-                out _autoSpeedButtonText);
-            _simulateHourButton = UiFactory.TextButton(_redCoinShopTab, "SimulateHour",
-                "1시간 시뮬레이션", 38, UiFactory.AccentDim,
-                () => _callbacks.OnSimulateHour(),
-                new Vector2(0.18f, 0.08f), new Vector2(0.82f, 0.32f),
-                out _simulateHourButtonText);
-        }
-
-        void BuildRebirthTab(Transform panel)
-        {
-            _rebirthTab = UiFactory.Panel(panel, "RebirthTab",
-                new Vector2(0f, 0f), new Vector2(1f, 0.88f), Color.clear);
-
-            UiFactory.Label(_rebirthTab, "Title", "환생", 48,
-                TextAnchor.UpperCenter, UiFactory.Accent,
-                new Vector2(0.05f, 0.72f), new Vector2(0.95f, 0.92f));
-            UiFactory.Label(_rebirthTab, "Guide",
-                "환생 시스템 준비 중\n환생 보상과 초기화 범위는 추후 구현됩니다.", 32,
-                TextAnchor.UpperCenter, UiFactory.TextDim,
-                new Vector2(0.08f, 0.38f), new Vector2(0.92f, 0.70f));
+            _programTab.SetParent(battle ? _battleContent : _lobbyContent, false);
+            _battle.gameObject.SetActive(battle);
+            _lobbyPanel.gameObject.SetActive(!battle);
+            _simulateHourButton.gameObject.SetActive(battle);
+            CloseBlockPicker();
+            CloseSettings();
+            _cheatPanel.gameObject.SetActive(false);
+            _awayPanel.gameObject.SetActive(false);
+            if (battle) SelectTab(BottomTab.Upgrade);
+            else SelectLobbyTab(LobbyTab.Gold);
         }
 
         /// <summary>
         /// 슬롯 UI를 활성 슬롯 수에 맞춰 조립한다.
-        /// 사용 중인 슬롯만 3열(SlotColumns) 스크롤로 표시한다.
+        /// 사용 중인 슬롯만 4열(SlotColumns) 스크롤로 표시한다.
         /// </summary>
         public void RebuildSlots()
         {
@@ -456,61 +471,61 @@ namespace ZBD.View.UI
 
             int active = _routines.Slots.Length;
             int capacity = Mathf.Max(_slotCapacity, active);
-            _slotCountText.text = $"{active}/{capacity}";
+            _slotCountText.text = $"{active} / {capacity}";
             _slotLabels = new Text[active];
             _slotButtons = new Image[active];
+            _slotIcons = new Image[active];
             _failCountLabels = new Text[active];
-            _failCounts = new int[active];
+            Array.Resize(ref _failCounts, active);
             if (_failedSlot >= active) _failedSlot = -1;
 
             int rows = Mathf.Max(1, Mathf.CeilToInt(active / (float)SlotColumns));
-            _slotArea.sizeDelta = new Vector2(0f, rows * SlotRowHeight);
-
+            // 한 줄은 가운데에 놓고, 두 줄 이상이면 위에서 아래로 스크롤한다.
+            _slotArea.anchorMin = new Vector2(0, rows == 1 ? 0 : 1);
+            _slotArea.sizeDelta = new Vector2(0, rows == 1 ? 0 : rows * SlotRowHeight);
+            _slotArea.anchoredPosition = Vector2.zero;
             for (int i = 0; i < active; i++)
             {
                 int col = i % SlotColumns;
                 int row = i / SlotColumns;
                 var ax = CellAnchorX(col, SlotColumns);
-                var min = new Vector2(0f, -(row + 1) * SlotRowHeight + UpgradeCellPad);
-                var max = new Vector2(0f, -row * SlotRowHeight - UpgradeCellPad);
-                BuildActiveSlot(i, new Vector2(ax.x, 1f), new Vector2(ax.y, 1f), min, max);
+                float top = rows == 1 ? 0.86f : 1f;
+                float bottom = rows == 1 ? 0.14f : 1f;
+                var min = rows == 1 ? Vector2.zero : new Vector2(0, -(row + 1) * SlotRowHeight + UpgradeCellPad);
+                var max = rows == 1 ? Vector2.zero : new Vector2(0, -row * SlotRowHeight - UpgradeCellPad);
+                BuildActiveSlot(i, new Vector2(ax.x, bottom), new Vector2(ax.y, top), min, max);
+                if (col < SlotColumns - 1 && i + 1 < active)
+                {
+                    var arrow = UiFactory.Label(_slotArea, "Next", "→", 39, TextAnchor.MiddleCenter,
+                        UiFactory.TextMain, new Vector2(ax.y, bottom), new Vector2(ax.y + 0.04f, top), min, max);
+                    arrow.raycastTarget = false;
+                }
             }
         }
 
         void BuildActiveSlot(int index, Vector2 anchorMin, Vector2 anchorMax,
             Vector2 offsetMin, Vector2 offsetMax)
         {
+            var cmd = _routines.Slots[index];
             var button = UiFactory.TextButton(_slotArea, $"Slot_{index}",
-                CommandName(_routines.Slots[index]), 34, UiFactory.PanelDark,
-                () => OpenBlockPicker(index),
-                anchorMin, anchorMax, out _slotLabels[index], offsetMin, offsetMax);
-            _slotButtons[index] = button.GetComponent<Image>();
-
-            // 실패 횟수 배지 (하단) — 실패가 있을 때만 보인다
-            _failCountLabels[index] = UiFactory.Label(button.transform, "FailCount", "", 22,
-                TextAnchor.LowerCenter, UiFactory.Danger,
-                new Vector2(0f, 0.02f), new Vector2(1f, 0.3f));
+                CommandName(cmd), 34, SlotPaper, () => OpenBlockPicker(index),
+                anchorMin, anchorMax, out var label, offsetMin, offsetMax);
+            _slotButtons[index] = button.image;
+            label.rectTransform.anchorMin = new Vector2(0.03f, 0.04f);
+            label.rectTransform.anchorMax = new Vector2(0.97f, 0.3f);
+            label.color = UiFactory.PanelDark;
+            _slotLabels[index] = Fit(label);
+            _slotIcons[index] = AddIcon(button.transform, CommandIcon(cmd), 0.14f, 0.29f, 0.86f, 0.84f);
+            Fit(UiFactory.Label(button.transform, "Order", (index + 1).ToString(), 30, TextAnchor.MiddleLeft,
+                UiFactory.PanelDark, new Vector2(0.08f, 0.75f), new Vector2(0.34f, 0.98f)));
+            _failCountLabels[index] = Fit(UiFactory.Label(button.transform, "FailCount", "", 23,
+                TextAnchor.MiddleRight, new Color32(124, 31, 21, 255),
+                new Vector2(0.34f, 0.76f), new Vector2(0.94f, 0.98f)));
+            RefreshFailCount(index);
         }
-
-        // ---- 오버레이: 로비 / 부재중 리포트 / 세션 종료 ----
 
         void BuildOverlays(Transform root)
         {
-            _lobbyPanel = UiFactory.Panel(root, "Lobby",
-                new Vector2(0.08f, 0.51f), new Vector2(0.92f, 0.83f), UiFactory.PanelDark);
-            UiFactory.Label(_lobbyPanel, "Title", "전투 세션 준비", 46,
-                TextAnchor.UpperCenter, UiFactory.Accent,
-                new Vector2(0.05f, 0.76f), new Vector2(0.95f, 0.96f));
-            UiFactory.Label(_lobbyPanel, "Guide", "테마는 세션이 끝날 때까지 고정됩니다", 29,
-                TextAnchor.UpperCenter, UiFactory.TextDim,
-                new Vector2(0.05f, 0.60f), new Vector2(0.95f, 0.76f));
-            UiFactory.TextButton(_lobbyPanel, "StartDay", "낮 테마 시작", 36,
-                UiFactory.AccentDim, () => _callbacks.OnStartSession(SessionTheme.Day),
-                new Vector2(0.08f, 0.16f), new Vector2(0.47f, 0.52f), out _);
-            UiFactory.TextButton(_lobbyPanel, "StartNight", "밤 테마 시작", 36,
-                new Color(0.18f, 0.20f, 0.40f, 1f), () => _callbacks.OnStartSession(SessionTheme.Night),
-                new Vector2(0.53f, 0.16f), new Vector2(0.92f, 0.52f), out _);
-
             _awayPanel = UiFactory.Panel(root, "AwayReport",
                 new Vector2(0.08f, 0.50f), new Vector2(0.92f, 0.82f), UiFactory.PanelDark);
             UiFactory.Label(_awayPanel, "Title", "— 부재중 리포트 —", 40,
@@ -523,19 +538,6 @@ namespace ZBD.View.UI
                 () => _awayPanel.gameObject.SetActive(false),
                 new Vector2(0.3f, 0.04f), new Vector2(0.7f, 0.2f), out _);
             _awayPanel.gameObject.SetActive(false);
-
-            _breachPanel = UiFactory.Panel(root, "Breach",
-                new Vector2(0.08f, 0.50f), new Vector2(0.92f, 0.80f), UiFactory.PanelDark);
-            _breachTitle = UiFactory.Label(_breachPanel, "Title", "벽 붕괴 — 세션 종료", 46,
-                TextAnchor.UpperCenter, UiFactory.Danger,
-                new Vector2(0f, 0.70f), Vector2.one, null, new Vector2(0f, -24f));
-            _breachBody = UiFactory.Label(_breachPanel, "Body", "", 32,
-                TextAnchor.MiddleCenter, UiFactory.TextMain,
-                new Vector2(0.05f, 0.42f), new Vector2(0.95f, 0.68f));
-            UiFactory.TextButton(_breachPanel, "Lobby", "로비로 돌아가기", 38,
-                UiFactory.Danger, () => _callbacks.OnReturnToLobby(),
-                new Vector2(0.15f, 0.08f), new Vector2(0.85f, 0.38f), out _);
-            _breachPanel.gameObject.SetActive(false);
 
             BuildSettingsPanel(root);
             BuildBlockPicker(root);
@@ -589,15 +591,15 @@ namespace ZBD.View.UI
 
             UiFactory.TextButton(_settingsPanel, "Sound", "", 34,
                 UiFactory.PanelMid, ToggleSound,
-                new Vector2(0.1f, 0.60f), new Vector2(0.9f, 0.78f), out _soundToggleText);
-
+                new Vector2(0.1f, 0.66f), new Vector2(0.9f, 0.82f), out _soundToggleText);
             UiFactory.TextButton(_settingsPanel, "Reset", "저장 초기화", 34,
                 UiFactory.PanelMid, TapResetSave,
-                new Vector2(0.1f, 0.36f), new Vector2(0.9f, 0.54f), out _resetButtonText);
-
-            UiFactory.TextButton(_settingsPanel, "Close", "닫기", 34,
-                UiFactory.AccentDim, CloseSettings,
-                new Vector2(0.3f, 0.08f), new Vector2(0.7f, 0.26f), out _);
+                new Vector2(0.1f, 0.46f), new Vector2(0.9f, 0.62f), out _resetButtonText);
+            _simulateHourButton = UiFactory.TextButton(_settingsPanel, "SimulateHour",
+                "1시간 시뮬레이션", 34, UiFactory.PanelMid, () => { CloseSettings(); _callbacks.OnSimulateHour(); },
+                new Vector2(0.1f, 0.26f), new Vector2(0.9f, 0.42f), out _);
+            UiFactory.TextButton(_settingsPanel, "Close", "닫기", 34, UiFactory.AccentDim, CloseSettings,
+                new Vector2(0.3f, 0.05f), new Vector2(0.7f, 0.21f), out _);
 
             _settingsPanel.gameObject.SetActive(false);
         }
@@ -668,9 +670,14 @@ namespace ZBD.View.UI
                 var ax = CellAnchorX(col);
                 var min = new Vector2(0f, -(row + 1) * BlockPickerRowHeight + UpgradeCellPad);
                 var max = new Vector2(0f, -row * BlockPickerRowHeight - UpgradeCellPad);
-                UiFactory.TextButton(content, $"Block_{cmd}", CommandName(cmd), 40,
-                    UiFactory.PanelDark, () => PickBlock(cmd),
-                    new Vector2(ax.x, 1f), new Vector2(ax.y, 1f), out _, min, max);
+                var btn = UiFactory.TextButton(content, $"Block_{cmd}", CommandName(cmd), 35,
+                    SlotPaper, () => PickBlock(cmd),
+                    new Vector2(ax.x, 1f), new Vector2(ax.y, 1f), out var label, min, max);
+                label.color = UiFactory.PanelDark;
+                label.rectTransform.anchorMin = new Vector2(0.31f, 0);
+                label.rectTransform.anchorMax = new Vector2(0.98f, 1);
+                Fit(label);
+                AddIcon(btn.transform, CommandIcon(cmd), 0.03f, 0.11f, 0.32f, 0.89f);
             }
 
             _blockPickerPanel.gameObject.SetActive(false);
@@ -702,71 +709,44 @@ namespace ZBD.View.UI
 
         public void Refresh(in BunkerState s)
         {
-            _scrapText.text = $"고철  {NumberFormat.Compact(s.Scrap)}";
-            _ammoText.text = $"탄약  {s.Ammo}/{s.MaxAmmo}";
-            _coinText.text = $"골드  {NumberFormat.Compact(s.Gold)}   레드코인  {NumberFormat.Compact(s.RedCoins)}";
+            _scrapText.text = NumberFormat.Compact(s.Scrap);
+            _ammoText.text = $"{s.Ammo}/{s.MaxAmmo}";
+            _coinText.text = NumberFormat.Compact(s.Gold);
+            _redCoinText.text = NumberFormat.Compact(s.RedCoins);
 
-            string theme = s.Theme == SessionTheme.Day ? "낮" : "밤";
-            string boss = s.SessionActive && Simulator.IsBossWave(s.Wave) ? " 보스" : "";
+            string theme = s.Theme switch
+            {
+                SessionTheme.Dusk => "노을",
+                SessionTheme.Night => "밤",
+                SessionTheme.Dawn => "새벽",
+                _ => "낮",
+            };
+            string boss = Simulator.IsBossWave(s.Wave) ? "보스 · " : "";
             _dayText.text = s.SessionActive || s.Breached
-                ? $"웨이브 {s.Wave}{boss}  {theme}"
+                ? $"웨이브 {s.Wave}\n<size=32>{boss}{theme}</size>"
                 : "로비";
 
-            _wallText.text = $"벽  {NumberFormat.Compact(s.WallHp)}/{NumberFormat.Compact(s.MaxWallHp)}";
-            float hp01 = (float)BigNumber.Ratio(s.WallHp, s.MaxWallHp);
-            UiFactory.SetBarFill(_wallBarFill, hp01);
-            _wallBarFill.GetComponent<Image>().color =
-                hp01 > 0.35f ? UiFactory.HpGreen : UiFactory.Danger;
+            RefreshUpgradeList(in s);
 
-            _zombieText.text = s.Zombies > 0 ? $"좀비 {s.Zombies}" : "";
-
-            float waveProgress = s.WaveSize > 0
-                ? 1f - (float)s.Zombies / s.WaveSize
-                : 0f;
-            UiFactory.SetBarFill(_phaseBarFill, waveProgress);
-
-            RefreshUpgrade(in s, UpgradeKind.Attack,
-                $"공격 데미지  Lv{Upgrades.TotalLevelOf(in s, UpgradeKind.Attack)}\n{NumberFormat.Compact(s.AttackPower)}/발");
-            RefreshUpgrade(in s, UpgradeKind.Wall,
-                $"벙커 체력  Lv{Upgrades.TotalLevelOf(in s, UpgradeKind.Wall)}\n최대 {NumberFormat.Compact(s.MaxWallHp)}");
-            RefreshUpgrade(in s, UpgradeKind.Armor,
-                $"방어력  Lv{Upgrades.TotalLevelOf(in s, UpgradeKind.Armor)}\n받는 피해 -{s.ArmorPercent}%");
-            RefreshUpgrade(in s, UpgradeKind.Regen,
-                $"체력 재생  Lv{Upgrades.TotalLevelOf(in s, UpgradeKind.Regen)}\n{TicksToSeconds(SimBalance.WallRegenInterval)}초마다 +{NumberFormat.Compact(s.WallRegen)}");
-            RefreshUpgrade(in s, UpgradeKind.AttackSpeed,
-                $"공격 속도  Lv{Upgrades.TotalLevelOf(in s, UpgradeKind.AttackSpeed)}\n초당 {s.AttackRate / 10f:0.#}발");
-            RefreshUpgrade(in s, UpgradeKind.Crit,
-                $"치명타 확률  Lv{Upgrades.TotalLevelOf(in s, UpgradeKind.Crit)}\n{s.CritChance}%");
-            RefreshUpgrade(in s, UpgradeKind.CritDamage,
-                $"치명타 데미지  Lv{Upgrades.TotalLevelOf(in s, UpgradeKind.CritDamage)}\nx{s.CritDamagePercent / 100f:0.##}");
-            RefreshUpgrade(in s, UpgradeKind.AmmoGather,
-                $"탄약 수집  Lv{Upgrades.TotalLevelOf(in s, UpgradeKind.AmmoGather)}\n{TicksToSeconds(SimBalance.AmmoGatherInterval)}초마다 +{s.AmmoPerGather}");
-            RefreshUpgrade(in s, UpgradeKind.ScrapGain,
-                $"고철 수집  Lv{Upgrades.TotalLevelOf(in s, UpgradeKind.ScrapGain)}\n탭당 +{NumberFormat.Compact(s.TapGain)}");
-            RefreshUpgrade(in s, UpgradeKind.AmmoCap,
-                $"탄약 최대치  Lv{Upgrades.TotalLevelOf(in s, UpgradeKind.AmmoCap)}\n최대 {s.MaxAmmo}");
-
-            RefreshGoldUpgrade(in s, UpgradeKind.Attack, "공격 데미지");
-            RefreshGoldUpgrade(in s, UpgradeKind.AttackSpeed, "공격 속도");
-            RefreshGoldUpgrade(in s, UpgradeKind.Crit, "치명타 확률");
-            RefreshGoldUpgrade(in s, UpgradeKind.CritDamage, "치명타 데미지");
-            RefreshGoldUpgrade(in s, UpgradeKind.Wall, "벙커 체력");
-            RefreshGoldUpgrade(in s, UpgradeKind.Armor, "방어력");
-            RefreshGoldUpgrade(in s, UpgradeKind.Regen, "체력 재생");
-            RefreshGoldUpgrade(in s, UpgradeKind.ScrapGain, "고철 수집");
-            RefreshGoldUpgrade(in s, UpgradeKind.AmmoGather, "탄약 수집");
-            RefreshGoldUpgrade(in s, UpgradeKind.AmmoCap, "탄약 최대치");
-
-            // 보유 슬롯 수가 바뀌면(언락 등) 슬롯 그리드 재조립
+            // 보유 한도만 바뀌면 기존 슬롯과 선택 상태를 유지한다.
             if (s.SlotCapacity != _slotCapacity)
             {
                 _slotCapacity = s.SlotCapacity;
-                RebuildSlots();
+                _slotCountText.text = $"{_routines.Slots.Length} / {_slotCapacity}";
             }
 
-            _breachPanel.gameObject.SetActive(s.Breached);
-            _lobbyPanel.gameObject.SetActive(!s.SessionActive && !s.Breached);
-            bool canSimulate = s.SessionActive && !s.Breached;
+            if (_battle.gameObject.activeSelf != s.SessionActive || _lobbyPanel.gameObject.activeSelf == s.SessionActive)
+                ShowScreen(s.SessionActive);
+            if (!s.SessionActive)
+            {
+                _lobbyGold.text = _coinText.text;
+                _lobbyRed.text = _redCoinText.text;
+                int cleared = Math.Max(0, s.LastRunWave - 1);
+                var gold = Simulator.GoldRewardForClearedWaves(cleared);
+                string red = s.LastRunRedCoins > 0 ? $"   레드코인 +{s.LastRunRedCoins}" : "";
+                _lastRun.text = s.LastRunWave == 0 ? "웨이브를 돌파하고 골드로 벙커를 강화하세요"
+                    : $"지난 전투   웨이브 {s.LastRunWave} 도달   ·   골드 +{NumberFormat.Compact(gold)}{red}";
+            }
             bool autoSpeedMaxed = Upgrades.IsMaxed(in s, UpgradeKind.Tick);
             int autoSpeedCost = Upgrades.AutoExecutionRedCoinCost(in s);
             int autoLevel = Upgrades.TotalLevelOf(in s, UpgradeKind.Tick);
@@ -782,19 +762,6 @@ namespace ZBD.View.UI
                     * SimBalance.AutoRatePerLevel / (double)SimBalance.AutoRateScale;
                 _autoSpeedButtonText.text =
                     $"자동 실행 속도  Lv{autoLevel}\n초당 {s.AutoExecutionsPerSecond:0.#} → {nextRate:0.#}회\n비용 {autoSpeedCost} 레드코인";
-            }
-            _simulateHourButton.interactable = canSimulate;
-            _simulateHourButtonText.text = canSimulate
-                ? "1시간 시뮬레이션"
-                : "전투 진행 중에 사용 가능";
-            if (s.Breached)
-            {
-                _breachTitle.text = $"벽 붕괴 — 웨이브 {s.Wave}에서 세션 종료";
-                int clearedWaves = Math.Max(0, s.Wave - 1);
-                BigNumber gold = Simulator.GoldRewardForClearedWaves(clearedWaves);
-                _breachBody.text = clearedWaves > 0
-                    ? $"완료 웨이브 {clearedWaves} · 강화 레벨 초기화\n골드 +{NumberFormat.Compact(gold)}"
-                    : "완료한 웨이브 없음 · 강화 레벨 초기화\n골드 보상 없음";
             }
             // 새 세션이 시작되면 슬롯 실패 누적을 새로 센다.
             if (!_lastState.SessionActive && s.SessionActive) ResetFailCounts();
@@ -850,11 +817,11 @@ namespace ZBD.View.UI
             {
                 if (i != current)
                 {
-                    _slotButtons[i].color = UiFactory.PanelDark;
+                    _slotButtons[i].color = SlotPaper;
                     continue;
                 }
 
-                _slotButtons[i].color = i == _failedSlot ? UiFactory.Danger : UiFactory.AccentDim;
+                _slotButtons[i].color = i == _failedSlot ? UiFactory.Danger : UiFactory.Accent;
             }
         }
 
@@ -862,38 +829,43 @@ namespace ZBD.View.UI
         static string TicksToSeconds(int ticks) =>
             (ticks / (float)SimBalance.TicksPerSecond).ToString("0.#");
 
-        void RefreshUpgrade(in BunkerState s, UpgradeKind kind, string statLine)
+        static string StatValue(in BunkerState s, UpgradeKind kind) => kind switch
         {
-            var label = _upgradeLabels[kind];
-            if (Upgrades.IsMaxed(in s, kind))
-            {
-                label.text = statLine + "\nMAX";
-                label.color = UiFactory.TextDim;
-                return;
-            }
+            UpgradeKind.Attack => NumberFormat.Compact(s.AttackPower),
+            UpgradeKind.AttackSpeed => $"{s.AttackRate / 10f:0.#}발/초",
+            UpgradeKind.Crit => $"{s.CritChance}%",
+            UpgradeKind.CritDamage => $"×{s.CritDamagePercent / 100f:0.##}",
+            UpgradeKind.Wall => NumberFormat.Compact(s.MaxWallHp),
+            UpgradeKind.Armor => $"{s.ArmorPercent}%",
+            UpgradeKind.Regen => $"+{NumberFormat.Compact(s.WallRegen)}/{TicksToSeconds(SimBalance.WallRegenInterval)}초",
+            UpgradeKind.ScrapGain => $"+{NumberFormat.Compact(s.TapGain)}/탭",
+            UpgradeKind.AmmoGather => $"+{s.AmmoPerGather}/{TicksToSeconds(SimBalance.AmmoGatherInterval)}초",
+            UpgradeKind.AmmoCap => s.MaxAmmo.ToString(),
+            _ => throw new ArgumentOutOfRangeException(nameof(kind))
+        };
 
-            BigNumber cost = Upgrades.Cost(in s, kind);
-            label.text = statLine + $"\n비용 {NumberFormat.Compact(cost)} 고철";
-            label.color = s.Scrap >= cost ? UiFactory.TextMain : UiFactory.TextDim;
+        void RefreshUpgradeList(in BunkerState s)
+        {
+            for (int i = 0; i < Stats.Length; i++)
+            {
+                var (kind, name, _) = Stats[i];
+                int level = Upgrades.TotalLevelOf(in s, kind);
+                bool max = Upgrades.IsMaxed(in s, kind);
+                string current = StatValue(in s, kind);
+                string value = max ? current : $"{current}  →  {StatValue(Upgrades.PreviewLevel(s, kind), kind)}";
+                _upgrades[i].Title.text = $"{name}   Lv.{level}";
+                _permanent[i].Title.text = $"{name}   영구 Lv.{Upgrades.PermanentLevelOf(in s, kind)}";
+                _upgrades[i].Value.text = value;
+                _permanent[i].Value.text = $"총 Lv.{level}   {value}";
+                SetCost(_upgrades[i], max, s.Scrap, Upgrades.Cost(in s, kind));
+                SetCost(_permanent[i], max, s.Gold, Upgrades.PermanentGoldCost(in s, kind));
+            }
         }
 
-        void RefreshGoldUpgrade(in BunkerState s, UpgradeKind kind, string name)
+        static void SetCost(UpgradeRow row, bool max, BigNumber balance, BigNumber cost)
         {
-            Text label = _goldUpgradeLabels[kind];
-            int permanentLevel = Upgrades.PermanentLevelOf(in s, kind);
-            int totalLevel = Upgrades.TotalLevelOf(in s, kind);
-            string statLine = $"{name}  영구 Lv{permanentLevel}\n현재 총 Lv{totalLevel}";
-
-            if (Upgrades.IsMaxed(in s, kind))
-            {
-                label.text = statLine + "\nMAX";
-                label.color = UiFactory.TextDim;
-                return;
-            }
-
-            BigNumber cost = Upgrades.PermanentGoldCost(in s, kind);
-            label.text = statLine + $"\n비용 {NumberFormat.Compact(cost)} 골드";
-            label.color = s.Gold >= cost ? UiFactory.TextMain : UiFactory.TextDim;
+            row.Cost.text = max ? "MAX" : NumberFormat.Compact(cost);
+            row.Price.color = !max && balance >= cost ? UiFactory.Accent : new Color32(202, 188, 164, 255);
         }
 
         public void RefreshSlots()
@@ -901,6 +873,7 @@ namespace ZBD.View.UI
             for (int i = 0; i < _slotLabels.Length; i++)
             {
                 _slotLabels[i].text = CommandName(_routines.Slots[i]);
+                _slotIcons[i].sprite = IconSprite(CommandIcon(_routines.Slots[i]));
             }
         }
 
@@ -915,23 +888,22 @@ namespace ZBD.View.UI
             _awayPanel.gameObject.SetActive(true);
         }
 
-        public static string CommandName(SimCommandType cmd)
+        static (Icon icon, string label) CommandDisplay(SimCommandType cmd) => cmd switch
         {
-            switch (cmd)
-            {
-                case SimCommandType.BuyAttack: return "공격UP";
-                case SimCommandType.BuyWall: return "체력UP";
-                case SimCommandType.BuyTick: return "폐기된 실행UP";
-                case SimCommandType.BuyAttackSpeed: return "공속UP";
-                case SimCommandType.BuyCrit: return "치확UP";
-                case SimCommandType.BuyCritDamage: return "치뎀UP";
-                case SimCommandType.BuyAmmo: return "탄약UP";
-                case SimCommandType.BuyScrap: return "고철UP";
-                case SimCommandType.BuyAmmoCap: return "탄창UP";
-                case SimCommandType.BuyArmor: return "방어UP";
-                case SimCommandType.BuyRegen: return "재생UP";
-                default: return "수동수집"; // Tap — 기본 블록
-            }
-        }
+            SimCommandType.BuyAttack => (Icon.Attack, "공격 강화"),
+            SimCommandType.BuyWall => (Icon.Heart, "체력 강화"),
+            SimCommandType.BuyAttackSpeed => (Icon.Speed, "공속 강화"),
+            SimCommandType.BuyCrit => (Icon.Crit, "치명타 확률"),
+            SimCommandType.BuyCritDamage => (Icon.Damage, "치명타 피해"),
+            SimCommandType.BuyAmmo => (Icon.Gather, "탄약 수집 강화"),
+            SimCommandType.BuyScrap => (Icon.Magnet, "고철 수집 강화"),
+            SimCommandType.BuyAmmoCap => (Icon.Capacity, "탄약 한도"),
+            SimCommandType.BuyArmor => (Icon.Armor, "방어 강화"),
+            SimCommandType.BuyRegen => (Icon.Regen, "재생 강화"),
+            _ => (Icon.Scrap, "고철 수집"),
+        };
+
+        static Icon CommandIcon(SimCommandType cmd) => CommandDisplay(cmd).icon;
+        public static string CommandName(SimCommandType cmd) => CommandDisplay(cmd).label;
     }
 }

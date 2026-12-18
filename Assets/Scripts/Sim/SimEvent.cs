@@ -12,7 +12,7 @@ namespace ZBD.Sim
         MacroFailed, // Value = 실패한 슬롯 인덱스
         AmmoDelivered, // Value = 배달된 탄약량 (상한에 잘린 실제 획득량)
         GoldEarned, // Value = 완료 웨이브 수, Amount = 사망 정산으로 획득한 골드
-        RedCoinsEarned, // 환생 시스템 전용 예약 이벤트. 일반 사망에서는 발행하지 않음
+        RedCoinsEarned, // Value = 사망 정산에서 실제 지급된 레드코인
     }
 
     public readonly struct SimEvent

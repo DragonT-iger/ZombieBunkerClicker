@@ -71,8 +71,9 @@ namespace ZBD.Core
             var cam = Camera.main;
             if (cam != null)
             {
-                // 하단 40%는 UI 패널이 가리므로, 벙커(0,0)가 보이는 영역의 중앙에 오도록 카메라를 내림
-                cam.transform.position = new Vector3(0f, -2f, -10f);
+                // 세로 화면에서 보스까지 보이도록 상단 자원과 하단 탭 사이에 벙커를 배치한다.
+                cam.orthographicSize = 6.4f;
+                cam.transform.position = new Vector3(0f, -cam.orthographicSize * 0.31f, -10f);
             }
 
             _dayNight = gameObject.AddComponent<DayNightController>();
@@ -87,7 +88,7 @@ namespace ZBD.Core
                 OnTapCollect = TapCollect,
                 OnUpgrade = kind =>
                 {
-                    if (!Upgrades.TryBuy(ref _state, kind)) return;
+                    if (!_state.SessionActive || !Upgrades.TryBuy(ref _state, kind)) return;
                     _sound.PlayBuy();
                     _hud.Refresh(in _state);
                 },
@@ -109,10 +110,11 @@ namespace ZBD.Core
                     _speed = SpeedSteps[(i + 1) % SpeedSteps.Length];
                     _hud.SetSpeedLabel(_speed);
                 },
-                OnStartSession = theme =>
+                OnStartSession = () =>
                 {
+                    if (_state.SessionActive) return;
                     _events.Reset();
-                    _state = Simulator.StartSession(_state, theme, _events);
+                    _state = Simulator.StartSession(_state, _events);
                     _accumulator = 0f;
                     SaveSystem.Save(in _state, _routines);
                     _hud.Refresh(in _state);
@@ -122,7 +124,6 @@ namespace ZBD.Core
                 OnSimulateHour = SimulateAutomationHour,
                 OnCheatScrap = AddCheatScrap,
                 OnCheatRedCoins = AddCheatRedCoins,
-                OnReturnToLobby = ReturnToLobby,
                 OnResetSave = ResetSave,
             }, _routines);
             _hud.SetSpeedLabel(_speed);
@@ -144,6 +145,11 @@ namespace ZBD.Core
 
             _state = save.State;
             _routines = SaveSystem.ToRoutine(save);
+            if (_state.Breached)
+            {
+                ReturnToLobby();
+                return null;
+            }
 
             long elapsed = DateTimeOffset.UtcNow.ToUnixTimeSeconds() - save.SavedUnixTime;
             if (elapsed <= 0 || !_state.SessionActive) return null;
@@ -152,7 +158,7 @@ namespace ZBD.Core
             _state = Simulator.Run(_state, _routines, elapsed, report);
             if (_state.Breached)
             {
-                SaveSystem.Save(in _state, _routines);
+                ReturnToLobby();
                 return null;
             }
             return report.BuildLines(Math.Min(elapsed, SimBalance.OfflineCapSeconds));
@@ -168,9 +174,10 @@ namespace ZBD.Core
         void ReturnToLobby()
         {
             _state = Simulator.ReturnToLobby(_state);
+            _events.Reset();
             _accumulator = 0f;
             SaveSystem.Save(in _state, _routines);
-            _hud.Refresh(in _state);
+            _hud?.Refresh(in _state);
         }
 
         void SimulateAutomationHour()
@@ -187,7 +194,12 @@ namespace ZBD.Core
 
             _accumulator = 0f;
             _events.Reset();
-            if (_state.Breached) _sound.PlayBreach();
+            if (_state.Breached)
+            {
+                _sound.PlayBreach();
+                ReturnToLobby();
+                return;
+            }
             SaveSystem.Save(in _state, _routines);
             _hud.Refresh(in _state);
             _hud.ShowAwayReport(report.BuildLines(processedSeconds));
@@ -195,7 +207,7 @@ namespace ZBD.Core
 
         void BuyAutoExecutionSpeed()
         {
-            if (!Upgrades.TryBuyAutoExecutionWithRedCoins(ref _state)) return;
+            if (_state.SessionActive || !Upgrades.TryBuyAutoExecutionWithRedCoins(ref _state)) return;
             _sound.PlayBuy();
             SaveSystem.Save(in _state, _routines);
             _hud.Refresh(in _state);
@@ -203,7 +215,7 @@ namespace ZBD.Core
 
         void BuyPermanentUpgrade(UpgradeKind kind)
         {
-            if (!Upgrades.TryBuyPermanentWithGold(ref _state, kind)) return;
+            if (_state.SessionActive || !Upgrades.TryBuyPermanentWithGold(ref _state, kind)) return;
             _sound.PlayBuy();
             SaveSystem.Save(in _state, _routines);
             _hud.Refresh(in _state);
@@ -264,7 +276,12 @@ namespace ZBD.Core
                 Simulator.TickInPlace(ref _state, _routines, SimMode.Online, _events);
                 ticked = true;
             }
-            if (ticked)
+            if (ticked && _state.Breached)
+            {
+                _sound.PlayBreach();
+                ReturnToLobby();
+            }
+            else if (ticked)
             {
                 _hud.Refresh(in _state);
                 if (_events.FailedSlot >= 0) _hud.ShowSlotFailure(_events.FailedSlot);
@@ -291,12 +308,6 @@ namespace ZBD.Core
                     _bunkerView.ShowAmmoDelivery(_events.AmmoDelivered);
                     _sound.PlayDelivery();
                 }
-                if (!_state.SessionActive) // 이번 프레임에 방벽 붕괴
-                {
-                    _accumulator = 0f;
-                    if (_state.Breached) _sound.PlayBreach();
-                    SaveSystem.Save(in _state, _routines);
-                }
             }
 
             // 렌더 보간: 뷰 시간 = (처리한 틱 + 다음 틱 진행률) × 틱 길이.
@@ -306,7 +317,7 @@ namespace ZBD.Core
             float tickFrac = _accumulator / TickSeconds;
             float viewDt = Mathf.Max(0f, (viewTicks + tickFrac - _prevTickFrac) * TickSeconds);
             _prevTickFrac = tickFrac;
-            _dayNight.UpdateBlend(Simulator.ThemeBlend(in _state), viewDt);
+            _dayNight.UpdateBlend(Simulator.ThemeBlend(in _state, tickFrac));
 
             Color ambient = _dayNight.Ambient;
             _bunkerView.UpdateVisuals(in _state, ambient, _dayNight.CurrentBlend, viewDt);

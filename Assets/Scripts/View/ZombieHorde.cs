@@ -12,29 +12,55 @@ namespace ZBD.View
     {
         const float WalkSpeed = SimBalance.ZombieWalkPerTickMilli
             * SimBalance.TicksPerSecond / 1000f;
-        const float DieSeconds = 0.7f;
-        // 공격 들이받기: 피해 틱에 맞춰 방벽 쪽으로 확 밀었다 돌아오는 모션
-        const float LungeSeconds = 0.35f;
-        const float LungeDepth = 0.3f;
+        const float DieSeconds = 0.8f;
+        const float AttackSeconds = 0.36f;
+        static readonly Color ShadowColor = new Color(0.11f, 0.05f, 0.04f, 0.35f);
+
+        // 스프라이트 시트는 위에서부터 걷기, 공격, 사망 각 4칸이다.
+        sealed class Motion
+        {
+            public readonly Sprite[] Walk, Attack, Death;
+
+            public Motion(string name)
+            {
+                var texture = ArtLibrary.Load(name).texture;
+                Walk = Row(texture, 0);
+                Attack = Row(texture, 1);
+                Death = Row(texture, 2);
+            }
+
+            static Sprite[] Row(Texture2D texture, int row)
+            {
+                var frames = new Sprite[4];
+                float cell = texture.width / 4f;
+                for (int i = 0; i < frames.Length; i++)
+                {
+                    var rect = new Rect(i * cell, (2 - row) * cell, cell, cell);
+                    frames[i] = Sprite.Create(texture, rect, Vector2.one * 0.5f, cell, 0, SpriteMeshType.FullRect);
+                }
+                return frames;
+            }
+        }
 
         sealed class ZombieVisual
         {
             public Transform Transform;
             public SpriteRenderer Renderer;
-            public Color BaseColor;
+            public SpriteRenderer Shadow;
+            public Motion Frames;
+            public int WindupTicks;
             public int Id;
             public int SeenGeneration;
             public float StopRadius;    // 방벽 앞 정지 거리 (개체별 오프셋)
             public float DieTimer;      // 0보다 크면 사망 연출 중
-            public float AttackTimer;   // 0보다 크면 들이받기 모션 중
-            public float BaseScale;     // 보스 구분용 기본 스케일 (펀치 효과 기준값)
+            public float AttackTimer;   // 0보다 크면 제자리 내리치기 모션 중
         }
 
         readonly List<ZombieVisual> _active = new List<ZombieVisual>();
         readonly Dictionary<int, ZombieVisual> _byId = new Dictionary<int, ZombieVisual>();
         readonly List<ZombieVisual> _dying = new List<ZombieVisual>();
         readonly Stack<ZombieVisual> _pool = new Stack<ZombieVisual>();
-        Sprite[] _variants;
+        Motion _walker, _brute;
 
         SpriteRenderer _beam;   // 자동 공격 빔 (재사용)
         float _beamTimer;
@@ -48,13 +74,8 @@ namespace ZBD.View
         {
             var go = new GameObject("ZombieHorde");
             var horde = go.AddComponent<ZombieHorde>();
-            // Kenney 팩 좀비 — hold(양팔 앞으로)가 주 포즈, stand는 가끔 섞이는 변형
-            horde._variants = new[]
-            {
-                ArtLibrary.Load("zombie_hold"),
-                ArtLibrary.Load("zombie_hold"),
-                ArtLibrary.Load("zombie_stand"),
-            };
+            horde._walker = new Motion("walker_motion");
+            horde._brute = new Motion("brute_motion");
             var beamGo = new GameObject("AttackBeam");
             beamGo.transform.SetParent(go.transform, false);
             horde._beam = beamGo.AddComponent<SpriteRenderer>();
@@ -73,7 +94,7 @@ namespace ZBD.View
         {
             if (damage <= 0 || !_byId.TryGetValue(zombieId, out ZombieVisual zombie)) return;
 
-            Vector2 center = BunkerView.Center;
+            Vector2 center = BunkerView.Muzzle;
             Vector2 to = zombie.Transform.position;
             Vector2 mid = (center + to) * 0.5f;
             float dist = Vector2.Distance(center, to);
@@ -95,12 +116,12 @@ namespace ZBD.View
                 NumberFormat.Compact(damage));
         }
 
-        /// <summary>개별 좀비의 실제 타격 순간에 들이받기와 해당 피해 숫자를 표시한다.</summary>
+        /// <summary>개별 좀비의 실제 타격 순간에 제자리 내리치기와 해당 피해 숫자를 표시한다.</summary>
         public void ShowWallHit(int zombieId, BigNumber damage)
         {
             if (damage <= 0 || !_byId.TryGetValue(zombieId, out ZombieVisual zombie)) return;
 
-            zombie.AttackTimer = LungeSeconds;
+            zombie.AttackTimer = AttackSeconds;
             Vector3 at = zombie.Transform.position;
             float jx = (Random.value - 0.5f) * 0.3f;
             _wallHitPopups.Show(new Vector3(at.x + jx, at.y + 0.45f, -0.7f),
@@ -121,13 +142,14 @@ namespace ZBD.View
                     visual = Spawn(in agent);
                 visual.SeenGeneration = _syncGeneration;
                 visual.StopRadius = agent.StopRadius;
+                visual.WindupTicks = agent.ReachedWall ? agent.AttackCooldownTicks : 0;
             }
 
             for (int i = _active.Count - 1; i >= 0; i--)
                 if (_active[i].SeenGeneration != _syncGeneration) Kill(i);
         }
 
-        /// <summary>매 프레임 연출: 접근, 공격 들이받기, 사망 페이드.</summary>
+        /// <summary>매 프레임 연출: 접근, 공격 제자리 내리치기, 사망 페이드.</summary>
         public void Animate(float dt, Color ambient)
         {
             Vector2 center = BunkerView.Center;
@@ -140,36 +162,33 @@ namespace ZBD.View
                 float dist = toCenter.magnitude;
                 Vector2 direction = dist > Mathf.Epsilon ? toCenter / dist : Vector2.right;
 
-                if (dist > z.StopRadius)
+                Sprite pose;
+                if (z.AttackTimer > 0f)
                 {
-                    // 접근: 현재 위치에서 중앙을 다시 겨냥해 곧장 걷는다.
-                    // 포커스 복귀 등으로 dt가 튀어도(x 배속) 방벽을 관통해 반대편으로
-                    // 넘어가지 않도록, 한 프레임 이동량을 남은 거리로 클램프한다.
+                    // 방벽 앞 위치는 유지하고 타격과 후속 자세만 교체한다.
+                    float remaining = z.AttackTimer / AttackSeconds;
+                    pose = z.Frames.Attack[remaining > 0.5f ? 2 : 3];
+                    z.AttackTimer = Mathf.Max(0, z.AttackTimer - dt);
+                }
+                else if (dist > z.StopRadius + 0.0001f)
+                {
                     float step = Mathf.Min(WalkSpeed * dt, dist - z.StopRadius);
                     pos += direction * step;
-
-                    float facing = Mathf.Atan2(direction.y, direction.x) * Mathf.Rad2Deg;
-                    z.Transform.rotation = Quaternion.Euler(0f, 0f, facing);
+                    // 한 걸음 주기는 월드 1유닛. 개체별로 시작 발을 달리한다.
+                    pose = z.Frames.Walk[(Mathf.FloorToInt((dist - step) * 4f) + z.Id) & 3];
                 }
                 else
                 {
-                    // 방벽 도달: 시뮬의 개별 WallDamaged 이벤트가 올 때까지 벽 앞에서 대기한다.
-                    pos = center + (pos - center).normalized * z.StopRadius;
-
-                    float punch = 0f;
-                    if (z.AttackTimer > 0f)
-                    {
-                        z.AttackTimer -= dt;
-                        // 0→1→0 사인 곡선: 빠르게 밀고 들어갔다 제자리로
-                        punch = Mathf.Sin(Mathf.Clamp01(1f - z.AttackTimer / LungeSeconds) * Mathf.PI);
-                        pos += direction * (punch * LungeDepth);
-                    }
-                    float s = z.BaseScale * (1f + punch * 0.12f);
-                    z.Transform.localScale = new Vector3(s, s, 1f);
+                    int ticks = z.WindupTicks;
+                    pose = ticks > 0 && ticks <= 4
+                        ? z.Frames.Attack[ticks > 2 ? 0 : 1]
+                        : z.Frames.Walk[1];
                 }
+                if (z.Renderer.sprite != pose) z.Renderer.sprite = pose;
 
                 z.Transform.position = new Vector3(pos.x, pos.y, -0.5f);
-                z.Renderer.color = z.BaseColor * ambient;
+                z.Renderer.color = ambient;
+                z.Renderer.sortingOrder = 20 - Mathf.Clamp(Mathf.RoundToInt(pos.y * 3), -6, 6);
             }
 
             _damagePopups.Animate(dt);
@@ -187,14 +206,16 @@ namespace ZBD.View
             for (int i = _dying.Count - 1; i >= 0; i--)
             {
                 var z = _dying[i];
+                // 넘어지는 동안은 불투명하게, 바닥에 누운 마지막 자세에서만 페이드한다.
+                float elapsed = DieSeconds - z.DieTimer;
+                int frame = Mathf.Min(3, Mathf.FloorToInt(elapsed / 0.13f));
+                z.Renderer.sprite = z.Frames.Death[frame];
+                float alpha = Mathf.Clamp01(z.DieTimer / 0.24f);
+                z.Renderer.color = new Color(ambient.r, ambient.g, ambient.b, alpha);
+                var shade = ShadowColor;
+                shade.a *= alpha;
+                z.Shadow.color = shade;
                 z.DieTimer -= dt;
-                float t = Mathf.Clamp01(z.DieTimer / DieSeconds);
-
-                // 쓰러지며 페이드아웃
-                z.Transform.rotation *= Quaternion.Euler(0f, 0f, 220f * dt);
-                var c = z.BaseColor * ambient;
-                c.a = t;
-                z.Renderer.color = c;
 
                 if (z.DieTimer <= 0f)
                 {
@@ -220,18 +241,16 @@ namespace ZBD.View
             z.DieTimer = 0f;
             z.AttackTimer = 0f;
 
-            // 보스는 대형 + 붉은 기 — 풀 재사용 대비 매 스폰마다 리셋
-            z.BaseScale = agent.IsBoss ? 2.2f : 1f;
-            z.Transform.localScale = new Vector3(z.BaseScale, z.BaseScale, 1f);
-            z.BaseColor = agent.IsBoss ? new Color(1f, 0.72f, 0.72f) : Color.white;
-
+            z.Frames = agent.IsBoss ? _brute : _walker;
+            z.Renderer.sprite = z.Frames.Walk[0];
+            // 그림의 실제 높이는 여백을 포함한 셀의 약 80%다.
+            z.Transform.localScale = Vector3.one * (agent.IsBoss ? 1.40f : 0.9f);
             z.Transform.position = new Vector3(spawnPos.x, spawnPos.y, -0.5f);
-            // Kenney 스프라이트는 오른쪽(+X)을 보고 그려져 있음 → 진행 방향으로 회전
-            float facing = Mathf.Atan2(direction.y, direction.x) * Mathf.Rad2Deg;
-            z.Transform.rotation = Quaternion.Euler(0f, 0f, facing);
+            z.Transform.rotation = Quaternion.identity;
+            z.Renderer.flipX = direction.x < 0f;
+            z.Renderer.color = Color.white;
+            z.Shadow.color = ShadowColor;
             z.Transform.gameObject.SetActive(true);
-            z.Renderer.sprite = _variants[Mathf.Abs(agent.Id) % _variants.Length];
-            z.Renderer.color = z.BaseColor;
 
             _active.Add(z);
             _byId.Add(z.Id, z);
@@ -253,11 +272,17 @@ namespace ZBD.View
             go.transform.SetParent(transform, false);
             var sr = go.AddComponent<SpriteRenderer>();
             sr.sortingOrder = 20;
+            var shadow = new GameObject("Shade").AddComponent<SpriteRenderer>();
+            shadow.transform.SetParent(go.transform, false);
+            shadow.sprite = SpriteFactory.Disc;
+            shadow.sortingOrder = 3;
+            shadow.transform.localPosition = Vector3.down * 0.38f;
+            shadow.transform.localScale = new Vector3(0.55f, 0.12f, 1f);
             return new ZombieVisual
             {
                 Transform = go.transform,
                 Renderer = sr,
-                BaseColor = Color.white,
+                Shadow = shadow,
             };
         }
     }

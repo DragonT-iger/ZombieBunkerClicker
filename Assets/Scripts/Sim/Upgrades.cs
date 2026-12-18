@@ -153,6 +153,19 @@ namespace ZBD.Sim
             if (s.Scrap < cost) return false;
 
             s.Scrap -= cost;
+            ApplyLevel(ref s, kind);
+            return true;
+        }
+
+        /// <summary>상점의 다음 수치 표시용. 실제 구매와 같은 레벨 증가를 복사본에만 적용한다.</summary>
+        public static BunkerState PreviewLevel(BunkerState s, UpgradeKind kind)
+        {
+            if (kind != UpgradeKind.Tick && !IsMaxed(in s, kind)) ApplyLevel(ref s, kind);
+            return s;
+        }
+
+        static void ApplyLevel(ref BunkerState s, UpgradeKind kind)
+        {
             switch (kind)
             {
                 case UpgradeKind.Attack:
@@ -187,7 +200,6 @@ namespace ZBD.Sim
                     s.RegenLevel++;
                     break;
             }
-            return true;
         }
 
         public static int AutoExecutionRedCoinCost(in BunkerState s)

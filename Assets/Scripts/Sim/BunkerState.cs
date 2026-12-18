@@ -2,8 +2,8 @@ using System;
 
 namespace ZBD.Sim
 {
-    /// <summary>세션 전체에 고정되는 배경·규칙 테마.</summary>
-    public enum SessionTheme { Day, Night }
+    /// <summary>웨이브에 따른 시간대. 기존 저장 값 Day=0, Night=1을 유지한다.</summary>
+    public enum SessionTheme { Day, Night, Dusk, Dawn }
 
     public enum SimMode { Online, Offline }
 
@@ -17,15 +17,16 @@ namespace ZBD.Sim
         /// <summary>V4 이하 세이브 마이그레이션용 레거시 날짜 값.</summary>
         public int Day;
 
-        /// <summary>선택한 세션 테마. 기존 필드명을 유지해 구세이브와 호환한다.</summary>
+        /// <summary>이전 세이브의 고정 테마. 현재 시간대 계산에는 사용하지 않는다.</summary>
         public SessionTheme Phase;
 
-        /// <summary>세션 코드가 사용하는 테마 이름. 저장은 레거시 `Phase` 필드에 기록한다.</summary>
-        public SessionTheme Theme
+        public SessionTheme Theme => Wave <= 0 ? SessionTheme.Day : ((Wave - 1) % 4) switch
         {
-            get => Phase;
-            set => Phase = value;
-        }
+            0 => SessionTheme.Day,
+            1 => SessionTheme.Dusk,
+            2 => SessionTheme.Night,
+            _ => SessionTheme.Dawn,
+        };
 
         /// <summary>현재 웨이브가 시작된 뒤 흐른 틱. 기존 필드명을 유지해 구세이브와 호환한다.</summary>
         public int TickInPhase;
@@ -35,6 +36,8 @@ namespace ZBD.Sim
         public bool SessionActive;
         public int Wave;
         public int WaveSize;
+        public int LastRunWave;
+        public int LastRunRedCoins;
 
         public BigNumber Scrap;
         public int Ammo;

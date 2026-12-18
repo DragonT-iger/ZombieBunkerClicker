@@ -17,8 +17,8 @@ namespace ZBD.Sim.Tests
         static RoutineConfig TapOnlyRoutine() =>
             new RoutineConfig { Slots = new[] { SimCommandType.Tap } };
 
-        static BunkerState NewSession(uint seed, SessionTheme theme = SessionTheme.Day) =>
-            Simulator.StartSession(BunkerState.NewGame(seed), theme, NullSimLogger.Instance);
+        static BunkerState NewSession(uint seed) =>
+            Simulator.StartSession(BunkerState.NewGame(seed), NullSimLogger.Instance);
 
         static void RebuildZombies(ref BunkerState s, int count, BigNumber frontHp = default(BigNumber))
         {
@@ -98,12 +98,12 @@ namespace ZBD.Sim.Tests
         }
 
         [Test]
-        public void StartSession_SpawnsFirstWave_WithSelectedTheme()
+        public void StartSession_SpawnsFirstWave_InDaylight()
         {
-            var s = NewSession(1, SessionTheme.Night);
+            var s = NewSession(1);
 
             Assert.IsTrue(s.SessionActive);
-            Assert.AreEqual(SessionTheme.Night, s.Theme);
+            Assert.AreEqual(SessionTheme.Day, s.Theme);
             Assert.AreEqual(1, s.Wave);
             Assert.AreEqual(3, s.Zombies);
             Assert.AreEqual(Simulator.ZombieCountForWave(s.Wave), s.Zombies);
@@ -120,7 +120,7 @@ namespace ZBD.Sim.Tests
         [Test]
         public void NormalWave_SpawnCountRampsByThree_AndCapsAtThirty()
         {
-            var s = NewSession(1, SessionTheme.Day);
+            var s = NewSession(1);
             Assert.AreEqual(3, Simulator.ZombieCountForWave(1));
             Assert.AreEqual(6, Simulator.ZombieCountForWave(2));
             Assert.AreEqual(27, Simulator.ZombieCountForWave(9));
@@ -209,7 +209,7 @@ namespace ZBD.Sim.Tests
         [Test]
         public void ClearedWave_WaitsForWaveTimer_BeforeNextSpawn()
         {
-            var s = NewSession(1, SessionTheme.Day);
+            var s = NewSession(1);
             s.Zombies = 1;
             s.WaveSize = 1;
             s.Ammo = 1;
@@ -226,14 +226,14 @@ namespace ZBD.Sim.Tests
             s = Simulator.Tick(s, TapOnlyRoutine(), SimMode.Online, NullSimLogger.Instance);
 
             Assert.AreEqual(2, s.Wave, "타이머가 차면 다음 웨이브가 와야 함");
-            Assert.AreEqual(SessionTheme.Day, s.Theme);
+            Assert.AreEqual(SessionTheme.Dusk, s.Theme);
             Assert.Greater(s.Zombies, 0);
         }
 
         [Test]
         public void WaveTimeout_SpawnsNextWave_OnTopOfRemainingZombies()
         {
-            var s = NewSession(1, SessionTheme.Day);
+            var s = NewSession(1);
             s.Ammo = 0; // 공격으로 좀비가 줄지 않게
             s.WallHp = 100000; // 벽이 뚫리지 않게 (WallHp는 int 필드라 직접 세팅 가능)
             s.WallLevel = 10000;
@@ -253,7 +253,7 @@ namespace ZBD.Sim.Tests
         [Test]
         public void WaveTimeout_DoesNotTrigger_BeforeDuration()
         {
-            var s = NewSession(1, SessionTheme.Day);
+            var s = NewSession(1);
             s.Ammo = 0;
             s.WallHp = 100000;
             s.WallLevel = 10000;
@@ -278,7 +278,7 @@ namespace ZBD.Sim.Tests
         [Test]
         public void BossWave_SpawnsSingleZombie_WithMultipliedWaveHp()
         {
-            var s = NewSession(1, SessionTheme.Day);
+            var s = NewSession(1);
             s.Ammo = 0;        // 자동 공격 배제
             s.WallHp = 100000; // 붕괴 방지
             s.WallLevel = 10000;
@@ -303,7 +303,7 @@ namespace ZBD.Sim.Tests
         [Test]
         public void BossWave_JoinsOnTopOfRemainingZombies_OnTimeout()
         {
-            var s = NewSession(1, SessionTheme.Day);
+            var s = NewSession(1);
             s.Ammo = 0;
             s.WallHp = 100000;
             s.WallLevel = 10000;
@@ -327,7 +327,7 @@ namespace ZBD.Sim.Tests
         [Test]
         public void WaveAfterBoss_ReturnsToNormalHorde()
         {
-            var s = NewSession(1, SessionTheme.Day);
+            var s = NewSession(1);
             s.Ammo = 0;
             s.WallHp = 100000;
             s.WallLevel = 10000;
@@ -398,7 +398,7 @@ namespace ZBD.Sim.Tests
         }
 
         [Test]
-        public void Breach_AwardsExponentialGold_DoesNotAwardRedCoins_AndResetsUpgradeLevels()
+        public void Breach_AwardsGoldAndRedCoins_AndResetsRunLevels()
         {
             var s = NewSession(3);
             s.WallHp = 1;
@@ -421,12 +421,12 @@ namespace ZBD.Sim.Tests
             Assert.IsTrue(s.Breached);
             Assert.AreEqual(new BigNumber(3) + Simulator.GoldRewardForClearedWaves(24), s.Gold,
                 "진행 중인 25웨이브를 제외한 완료 웨이브 24개의 지수 보상을 받아야 함");
-            Assert.AreEqual(1, s.RedCoins, "일반 사망은 기존 레드코인 보유량을 바꾸지 않아야 함");
+            Assert.AreEqual(2, s.RedCoins);
             Assert.AreEqual(4, s.RedCoinAutoSpeedLevel,
                 "레드코인 자동 실행 속도는 사망해도 유지돼야 함");
             Assert.AreEqual(0.9d, s.AutoExecutionsPerSecond, 0.000001d);
             Assert.AreEqual(1, log.GoldEarnedCount);
-            Assert.AreEqual(0, log.RedCoinsEarnedCount);
+            Assert.AreEqual(1, log.RedCoinsEarnedCount);
             Assert.AreEqual(0, s.AttackLevel, "사망 시 일반 강화는 초기화돼야 함");
             Assert.AreEqual(2, s.PermanentAttackLevel, "사망해도 영구 시작 레벨은 유지돼야 함");
             Assert.AreEqual(new BigNumber(SimBalance.BaseAttackPower + 2), s.AttackPower);
@@ -647,7 +647,7 @@ namespace ZBD.Sim.Tests
             Assert.AreEqual(before + SimBalance.TapScrapPerLevel, s.TapGain);
 
             // 매크로 Tap 블록도 같은 획득량을 써야 함
-            s = Simulator.StartSession(s, SessionTheme.Day, NullSimLogger.Instance);
+            s = Simulator.StartSession(s, NullSimLogger.Instance);
             BigNumber scrapBefore = s.Scrap;
             s = RunTicks(s, TapOnlyRoutine(), s.AutoInterval);
             Assert.AreEqual(scrapBefore + s.TapGain, s.Scrap);
@@ -656,7 +656,7 @@ namespace ZBD.Sim.Tests
         [Test]
         public void Armor_ReducesEachZombieHitByPercent()
         {
-            var s = NewSession(1, SessionTheme.Night);
+            var s = NewSession(1);
             s.Ammo = 0;
             s.ArmorLevel = 10; // 20% 감소
             ReadyAllZombiesToAttack(ref s);
@@ -910,7 +910,7 @@ namespace ZBD.Sim.Tests
         [Test]
         public void ZombieAttackDamage_ScalesExponentiallyWithWave()
         {
-            var s = NewSession(11, SessionTheme.Day);
+            var s = NewSession(11);
             s.Wave = 3;
             RebuildZombies(ref s, 1);
             ReadyAllZombiesToAttack(ref s);
@@ -930,7 +930,7 @@ namespace ZBD.Sim.Tests
         [Test]
         public void Attack_DiscardsOverkill_AfterKillingOneZombie()
         {
-            var s = NewSession(1, SessionTheme.Night);
+            var s = NewSession(1);
             s.Wave = 2;
             BigNumber fullHp = s.CurrentZombieHp;
             RebuildZombies(ref s, 5);
@@ -950,7 +950,7 @@ namespace ZBD.Sim.Tests
         [Test]
         public void Attack_TracksRemainingHp_WhenFrontZombieSurvives()
         {
-            var s = NewSession(1, SessionTheme.Night);
+            var s = NewSession(1);
             s.Wave = 2;
             BigNumber remainingHp = s.CurrentZombieHp - SimBalance.BaseAttackPower;
             RebuildZombies(ref s, 5);
@@ -1016,21 +1016,60 @@ namespace ZBD.Sim.Tests
             Assert.IsFalse(s.Breached);
         }
 
-        [Test]
-        public void ThemeBlend_IsFixedForWholeSession()
+        [TestCase(1, SessionTheme.Day, 0f, 0f)]
+        [TestCase(2, SessionTheme.Dusk, 0f, 1f)]
+        [TestCase(3, SessionTheme.Night, 1f, 1f)]
+        [TestCase(4, SessionTheme.Dawn, 1f, 0f)]
+        [TestCase(5, SessionTheme.Day, 0f, 0f)]
+        public void ThemeBlend_FollowsWaveWithoutBoundaryJump(int wave, SessionTheme phase, float start, float end)
         {
-            var s = BunkerState.NewGame(1);
-            s.Theme = SessionTheme.Day;
+            var s = NewSession(1);
+            s.Phase = SessionTheme.Night;
+            s.Wave = wave;
+            Assert.AreEqual(phase, s.Theme);
+            Assert.AreEqual(start, Simulator.ThemeBlend(in s));
+            s.TickInPhase = SimBalance.WaveDurationTicks / 2;
+            Assert.AreEqual((start + end) / 2f, Simulator.ThemeBlend(in s), 0.001f);
+            s.TickInPhase = SimBalance.WaveDurationTicks - 1;
+            Assert.AreEqual(end, Simulator.ThemeBlend(in s, 1f));
+            var offline = Simulator.Run(s, TapOnlyRoutine(), 1, NullSimLogger.Instance);
+            for (int i = 0; i < SimBalance.TicksPerSecond; i++)
+                Simulator.TickInPlace(ref s, TapOnlyRoutine(), SimMode.Online, NullSimLogger.Instance);
+            Assert.AreEqual(wave + 1, s.Wave);
+            Assert.AreEqual(Simulator.ThemeBlend(in s), Simulator.ThemeBlend(in offline));
+            s = Simulator.ReturnToLobby(s);
             Assert.AreEqual(0f, Simulator.ThemeBlend(in s));
+        }
 
-            s.Theme = SessionTheme.Night;
-            Assert.AreEqual(1f, Simulator.ThemeBlend(in s));
+        [TestCase(20, 0)]
+        [TestCase(21, 1)]
+        [TestCase(41, 2)]
+        public void DeathToLobby_PaysOnce_AndPermanentPurchasesCarryOver(int wave, int reward)
+        {
+            var s = NewSession(3);
+            s.Wave = wave;
+            s.WallHp = 1;
+            ReadyAllZombiesToAttack(ref s);
+            s = Simulator.Run(s, TapOnlyRoutine(), 1, NullSimLogger.Instance);
+            Assert.IsTrue(s.Breached);
+            s = Simulator.ReturnToLobby(s);
+            s = Simulator.ReturnToLobby(s);
+            Assert.AreEqual(wave, s.LastRunWave);
+            Assert.AreEqual(reward, s.RedCoins);
+            Assert.AreEqual(Simulator.GoldRewardForClearedWaves(wave - 1), s.Gold);
+            Assert.IsTrue(Upgrades.TryBuyPermanentWithGold(ref s, UpgradeKind.Attack));
+            Assert.IsTrue(Upgrades.TryBuyPermanentWithGold(ref s, UpgradeKind.AmmoCap));
+            s = Simulator.StartSession(s, NullSimLogger.Instance);
+            Assert.AreEqual(1, s.Wave);
+            Assert.AreEqual(1, s.PermanentAttackLevel);
+            Assert.AreEqual(s.MaxAmmo, s.Ammo);
+            Assert.AreEqual(s.MaxWallHp, s.WallHp);
         }
 
         [Test]
         public void ReturnToLobby_PreservesGrowthAndResources()
         {
-            var s = NewSession(11, SessionTheme.Night);
+            var s = NewSession(11);
             s.Scrap = 321;
             s.AttackLevel = 4;
 

@@ -56,13 +56,14 @@ namespace ZBD.Sim
             return s;
         }
 
-        /// <summary>로비에서 선택한 테마로 새 전투 세션을 시작한다.</summary>
-        public static BunkerState StartSession(BunkerState s, SessionTheme theme, ISimLogger log)
+        /// <summary>낮부터 새 전투 세션을 시작한다.</summary>
+        public static BunkerState StartSession(BunkerState s, ISimLogger log)
         {
             if (log == null) throw new ArgumentNullException(nameof(log));
 
-            s.Theme = theme;
+            if (s.SessionActive) return s;
             s.SessionActive = true;
+            s.Ammo = s.MaxAmmo;
             s.Breached = false;
             s.Wave = 1;
             s.WaveSize = 0;
@@ -75,13 +76,15 @@ namespace ZBD.Sim
             s.ZombieAgents = Array.Empty<ZombieState>();
             s.NextZombieId = 1;
             s.FrontZombieHp = 0;
-            log.Log(new SimEvent(SimEventType.SessionStarted, s.Wave, (int)theme));
+            log.Log(new SimEvent(SimEventType.SessionStarted, s.Wave, (int)s.Theme));
             return SpawnWave(s, log);
         }
 
         /// <summary>종료 결과를 닫고 성장 상태를 유지한 채 로비로 돌아간다.</summary>
         public static BunkerState ReturnToLobby(BunkerState s)
         {
+            // 구버전의 종료 화면 세이브도 이미 정산되었으므로 기록만 복원한다.
+            if (s.Breached) s.LastRunWave = s.Wave;
             s.SessionActive = false;
             s.Breached = false;
             s.Wave = 0;
@@ -294,15 +297,20 @@ namespace ZBD.Sim
             s.FrontZombieHp = 0;
 
             // 사망 정산: 완료 웨이브의 지수 골드 보상 + 일반 강화 초기화.
-            // 레드코인은 향후 환생에서만 지급하므로 사망 시에는 변경하지 않는다.
             int clearedWaves = Math.Max(0, s.Wave - 1);
             BigNumber gold = GoldRewardForClearedWaves(clearedWaves);
             s.Gold += gold;
+            s.LastRunWave = s.Wave;
+            s.LastRunRedCoins = Math.Min(int.MaxValue - s.RedCoins,
+                clearedWaves / SimBalance.ClearedWavesPerRedCoin);
+            s.RedCoins += s.LastRunRedCoins;
             ResetUpgradesOnDeath(ref s);
 
             log.Log(new SimEvent(SimEventType.SessionEnded, s.Wave, s.Wave));
             if (gold > 0)
                 log.Log(new SimEvent(SimEventType.GoldEarned, s.Wave, clearedWaves, gold));
+            if (s.LastRunRedCoins > 0)
+                log.Log(new SimEvent(SimEventType.RedCoinsEarned, s.Wave, s.LastRunRedCoins));
             return s;
         }
 
@@ -512,7 +520,16 @@ namespace ZBD.Sim
             s.FrontZombieHp = index >= 0 ? s.ZombieAgents[index].Hp : BigNumber.Zero;
         }
 
-        /// <summary>고정 세션 테마의 쉐이더 블렌드(0=낮, 1=밤).</summary>
-        public static float ThemeBlend(in BunkerState s) => s.Theme == SessionTheme.Night ? 1f : 0f;
+        /// <summary>노을과 새벽은 웨이브 전체에 걸쳐 양 끝이 부드러운 곡선으로 보간한다.</summary>
+        public static float ThemeBlend(in BunkerState s, float tickFraction = 0f)
+        {
+            var phase = s.Theme;
+            if (phase == SessionTheme.Day) return 0f;
+            if (phase == SessionTheme.Night) return 1f;
+            float t = (s.TickInPhase + (s.SessionActive ? tickFraction : 0f)) / SimBalance.WaveDurationTicks;
+            t = Math.Max(0f, Math.Min(1f, t));
+            float smooth = t * t * (3f - 2f * t);
+            return phase == SessionTheme.Dusk ? smooth : 1f - smooth;
+        }
     }
 }
