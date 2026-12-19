@@ -20,6 +20,41 @@ namespace ZBD.Sim
         BuyAmmoCap = 9,     // 탄약 최대치 업그레이드 버튼
         BuyArmor = 10,      // 방어력 업그레이드 버튼
         BuyRegen = 11,      // 체력 재생 업그레이드 버튼
+        BuyPierce = 12,
+        BuyDoubleShot = 13,
+        BuyKnockback = 14,
+        BuyBlast = 15,
+        BuyBounce = 16,
+        BuyExecute = 17,
+        BuyBurst = 18,
+        BuyRage = 19,
+        BuyThorns = 20,
+        BuyRepair = 21,
+        BuyBarrier = 22,
+        BuyFence = 23,
+        BuyDodge = 24,
+        BuyShock = 25,
+        BuyLastStand = 26,
+        BuyIncome = 27,
+        BuyLoot = 28,
+        BuySupplyRate = 29,
+        BuyConserve = 30,
+        BuyLucky = 31,
+        BuyRecycle = 32,
+        BuySupply = 33,
+        BuyDiscount = 34,
+        BuyInterest = 35,
+        BuyGrenade = 36,
+        BuyMine = 37,
+        BuyTurret = 38,
+        BuyFlame = 39,
+        BuySniper = 40,
+        BuyFreeze = 41,
+        BuyGas = 42,
+        BuyMissile = 43,
+        BuyDrone = 44,
+        BuyAirstrike = 45,
+        BuyXp = 46,
     }
 
     /// <summary>
@@ -29,20 +64,33 @@ namespace ZBD.Sim
     [Serializable]
     public sealed class RoutineConfig
     {
-        public SimCommandType[] Slots;
-
-        public static RoutineConfig Default()
+        public const int PresetCount = 3;
+        readonly SimCommandType[][] _presets = new SimCommandType[PresetCount][];
+        public int ActivePreset { get; private set; }
+        public SimCommandType[] Slots
         {
-            return new RoutineConfig
-            {
-                Slots = new[]
-                {
-                    SimCommandType.Tap,
-                    SimCommandType.Tap,
-                    SimCommandType.BuyAttack,
-                    SimCommandType.BuyWall,
-                },
-            };
+            get => _presets[ActivePreset];
+            set => _presets[ActivePreset] = value;
+        }
+
+        public RoutineConfig() => ResetPresets();
+        public static RoutineConfig Default() => new RoutineConfig();
+
+        public void ResetPresets()
+        {
+            ActivePreset = 0;
+            _presets[0] = new[] { SimCommandType.Tap, SimCommandType.Tap, SimCommandType.BuyAttack, SimCommandType.BuyWall };
+            _presets[1] = new[] { SimCommandType.Tap, SimCommandType.Tap, SimCommandType.Tap, SimCommandType.Tap };
+            _presets[2] = new[] { SimCommandType.Tap, SimCommandType.Tap, SimCommandType.BuyXp };
+        }
+
+        public SimCommandType[] PresetAt(int index) => _presets[index];
+
+        public bool SelectPreset(int index)
+        {
+            if (index < 0 || index >= PresetCount || ActivePreset == index) return false;
+            ActivePreset = index;
+            return true;
         }
 
         /// <summary>

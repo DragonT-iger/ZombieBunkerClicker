@@ -483,7 +483,7 @@ namespace ZBD.Sim.Tests
         }
 
         [Test]
-        public void AutomationShopHourSimulation_StopsAtBreachTick()
+        public void AutomationShopHourSimulation_RestartsAndRunsFullHour()
         {
             var s = NewSession(3);
             s.WallHp = 1;
@@ -494,9 +494,89 @@ namespace ZBD.Sim.Tests
             s = Simulator.Run(s, TapOnlyRoutine(),
                 SimBalance.AutomationShopSimulationSeconds, NullSimLogger.Instance);
 
-            Assert.IsTrue(s.Breached);
-            Assert.AreEqual(1, s.TotalTicks - beforeTicks,
-                "1시간을 요청해도 벽이 무너지면 해당 틱에서 시뮬레이션이 멈춰야 함");
+            Assert.IsTrue(s.SessionActive);
+            Assert.IsFalse(s.Breached);
+            Assert.AreEqual(SimBalance.AutomationShopSimulationSeconds * SimBalance.TicksPerSecond,
+                s.TotalTicks - beforeTicks);
+            Assert.Less(s.SessionTicks, s.TotalTicks - beforeTicks - 1);
+            Assert.IsTrue(s.Gold > BigNumber.Zero);
+        }
+
+        [Test]
+        public void OfflineReward_CarriesFractionsAcrossRuns()
+        {
+            var s = NewSession(5);
+            var routine = TapOnlyRoutine();
+            for (int i = 1; i <= 5; i++)
+            {
+                s.Wave = 21;
+                s.WallHp = 1;
+                s.Ammo = 0;
+                ReadyAllZombiesToAttack(ref s);
+                s = Simulator.Run(s, routine, 1, NullSimLogger.Instance);
+                Assert.AreEqual(i / 5, s.RedCoins);
+                Assert.AreEqual(i * 2 % 10, s.OfflineRedTenths);
+            }
+            Assert.AreEqual(Simulator.GoldRewardForClearedWaves(20), s.Gold);
+            Assert.AreEqual(0, s.OfflineGoldTenths);
+        }
+
+        [Test]
+        public void WavePass_ClaimsOnceAndSurvivesRestart()
+        {
+            var s = BunkerState.NewGame(3);
+            s.HighestWave = 20;
+            Assert.IsFalse(s.TryClaimPass(-1));
+            Assert.IsFalse(s.TryClaimPass(32));
+            Assert.IsFalse(s.TryClaimPass(4));
+            Assert.IsTrue(s.TryClaimPass(3));
+            Assert.IsTrue(s.TryClaimPass(0));
+            Assert.AreEqual(1, s.RedCoins);
+            Assert.AreEqual(new BigNumber(5), s.Gold);
+            s = Simulator.StartSession(s, NullSimLogger.Instance);
+            Assert.IsFalse(s.TryClaimPass(1));
+            s = Simulator.ReturnToLobby(Simulator.RetireSession(s, NullSimLogger.Instance));
+            Assert.AreEqual(20, s.HighestWave);
+            Assert.IsFalse(s.TryClaimPass(3));
+            Assert.IsFalse(s.TryClaimPass(0));
+            Assert.IsTrue(s.TryClaimPass(1));
+        }
+
+        [Test]
+        public void WavePass_RecordsOfflineArrival()
+        {
+            var s = NewSession(3);
+            s.Wave = 4;
+            s.TickInPhase = SimBalance.WaveDurationTicks - 1;
+            s = Simulator.Run(s, TapOnlyRoutine(), 1, NullSimLogger.Instance);
+            Assert.AreEqual(5, s.HighestWave);
+        }
+
+        [Test]
+        public void OfflineShop_PermanentStepsAndCaps()
+        {
+            var s = BunkerState.NewGame(3);
+            Assert.AreEqual(4 * 3600, s.OfflineSeconds);
+            Assert.AreEqual(2, s.OfflineRewardTenths);
+            Assert.IsFalse(Upgrades.TryBuyOffline(ref s, OfflineUpgrade.Time));
+            s.RedCoins = 5000;
+            Assert.IsTrue(Upgrades.TryBuyOffline(ref s, OfflineUpgrade.Reward));
+            Assert.IsTrue(Upgrades.TryBuyOffline(ref s, OfflineUpgrade.Time));
+            Assert.AreEqual(4998, s.RedCoins);
+            Assert.AreEqual(3, s.OfflineRewardTenths);
+            Assert.AreEqual(4 * 3600 + 1800, s.OfflineSeconds);
+            var active = Simulator.StartSession(s, NullSimLogger.Instance);
+            Assert.IsFalse(Upgrades.TryBuyOffline(ref active, OfflineUpgrade.Time));
+            var end = Simulator.Run(active, TapOnlyRoutine(), 8 * 3600, NullSimLogger.Instance);
+            Assert.AreEqual(s.OfflineSeconds * SimBalance.TicksPerSecond, end.TotalTicks);
+            Assert.AreEqual(3, end.OfflineRewardTenths);
+            foreach (OfflineUpgrade kind in Enum.GetValues(typeof(OfflineUpgrade)))
+            {
+                while (Upgrades.TryBuyOffline(ref s, kind)) { }
+                Assert.AreEqual(0, Upgrades.OfflineCost(s, kind));
+            }
+            Assert.AreEqual(10, s.OfflineRewardTenths);
+            Assert.AreEqual(SimBalance.OfflineCapSeconds, s.OfflineSeconds);
         }
 
         [Test]
@@ -505,10 +585,12 @@ namespace ZBD.Sim.Tests
             var r = RoutineConfig.Default();
             var startA = NewSession(9);
             startA.WallHp = int.MaxValue / 2;
+            startA.OfflineTimeLevel = SimBalance.OfflineMaxTimeLevel;
             var startB = startA;
             var capped = Simulator.Run(startA, r, SimBalance.OfflineCapSeconds, NullSimLogger.Instance);
             var over = Simulator.Run(startB, r, SimBalance.OfflineCapSeconds * 10, NullSimLogger.Instance);
 
+            Assert.AreEqual(SimBalance.OfflineCapSeconds * SimBalance.TicksPerSecond, capped.TotalTicks);
             Assert.AreEqual(capped.TotalTicks, over.TotalTicks);
         }
 
@@ -517,6 +599,7 @@ namespace ZBD.Sim.Tests
         {
             var sw = Stopwatch.StartNew();
             var s = NewSession(5);
+            s.OfflineTimeLevel = SimBalance.OfflineMaxTimeLevel;
             s.WallHp = int.MaxValue / 2;
             Simulator.Run(s, RoutineConfig.Default(),
                 SimBalance.OfflineCapSeconds, NullSimLogger.Instance);
@@ -601,6 +684,7 @@ namespace ZBD.Sim.Tests
         public void AmmoGatherAndCap_AreCappedAtDeliveryCeiling()
         {
             var s = BunkerState.NewGame(1);
+            s.BunkerLevel = SimBalance.UnlockLevel(UpgradeKind.AmmoCap);
             s.Scrap = new BigNumber(999d, 100);
 
             for (int i = 0; i < 300; i++) Upgrades.TryBuy(ref s, UpgradeKind.AmmoGather);
@@ -629,11 +713,57 @@ namespace ZBD.Sim.Tests
         public void UpgradeAmmoCap_RaisesMaxAmmo()
         {
             var s = BunkerState.NewGame(1);
+            s.BunkerLevel = SimBalance.UnlockLevel(UpgradeKind.AmmoCap);
             s.Scrap = 1000;
             int before = s.MaxAmmo;
 
             Assert.IsTrue(Upgrades.TryBuy(ref s, UpgradeKind.AmmoCap));
             Assert.AreEqual(before + SimBalance.AmmoCapPerLevel, s.MaxAmmo);
+        }
+
+        [Test]
+        public void Collection_ReturnsTheAwardIncludingLuckyBonus()
+        {
+            var s = NewSession(1);
+            s.ScrapLevel = 3;
+            s.BunkerLevel = SimBalance.MaxBunkerLevel;
+            s.Scrap = 100000;
+            Assert.IsTrue(Upgrades.TryBuy(ref s, UpgradeKind.Lucky));
+            bool lucky = false, normal = false;
+            for (int i = 0; i < 300; i++)
+            {
+                var before = s.Scrap;
+                var gain = Simulator.Collect(ref s);
+                Assert.AreEqual(before + gain, s.Scrap);
+                lucky |= gain == s.TapGain * 3;
+                normal |= gain == s.TapGain;
+            }
+            Assert.IsTrue(lucky && normal);
+        }
+
+        [Test]
+        public void RoutinePresets_KeepIndependentLengthsAndBlocksUntilReset()
+        {
+            var r = RoutineConfig.Default();
+            r.Slots[0] = SimCommandType.BuyAttack;
+            Assert.IsTrue(r.SelectPreset(1));
+            r.Resize(6);
+            r.Slots[5] = SimCommandType.BuyWall;
+            Assert.IsTrue(r.SelectPreset(2));
+            Assert.AreEqual(SimCommandType.BuyXp, r.Slots[2]);
+            Assert.IsFalse(r.SelectPreset(2));
+            Assert.IsFalse(r.SelectPreset(-1));
+            Assert.IsFalse(r.SelectPreset(RoutineConfig.PresetCount));
+            Assert.AreEqual(2, r.ActivePreset);
+            r.SelectPreset(0);
+            Assert.AreEqual(4, r.Slots.Length);
+            Assert.AreEqual(SimCommandType.BuyAttack, r.Slots[0]);
+            r.SelectPreset(1);
+            Assert.AreEqual(SimCommandType.BuyWall, r.Slots[5]);
+            r.ResetPresets();
+            Assert.AreEqual(0, r.ActivePreset);
+            Assert.AreEqual(SimCommandType.Tap, r.Slots[0]);
+            Assert.AreEqual(4, r.PresetAt(1).Length);
         }
 
         [Test]
@@ -733,23 +863,31 @@ namespace ZBD.Sim.Tests
         }
 
         [Test]
-        public void ScrapGainCost_AlwaysEqualsTenCurrentTaps()
+        public void ScrapGainCost_StartsCheapAndRequiresMoreTapsPerPurchase()
         {
             var s = BunkerState.NewGame(1);
-
-            Assert.AreEqual(BigNumber.Zero, s.Scrap);
-            for (int level = 0; level < 5; level++)
+            foreach (int taps in new[] { 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24 })
             {
+                BigNumber gain = s.TapGain;
                 BigNumber cost = Upgrades.Cost(in s, UpgradeKind.ScrapGain);
-                Assert.AreEqual(s.TapGain * 10, cost);
-
-                for (int tap = 0; tap < 10; tap++) s.Scrap += s.TapGain;
-
-                Assert.AreEqual(cost, s.Scrap);
+                Assert.AreEqual(gain * taps, cost);
+                s.Scrap = gain * (taps - 1);
+                Assert.IsFalse(Upgrades.TryBuy(ref s, UpgradeKind.ScrapGain));
+                s.Scrap += gain;
                 Assert.IsTrue(Upgrades.TryBuy(ref s, UpgradeKind.ScrapGain));
-                Assert.AreEqual(BigNumber.Zero, s.Scrap,
-                    "10번 탭한 고철로 강화한 뒤 잔액이 0이어야 다음 레벨도 같은 구조가 반복됨");
+                Assert.AreEqual(BigNumber.Zero, s.Scrap);
+                Assert.AreEqual(gain + 1, s.TapGain);
             }
+        }
+
+        [Test]
+        public void ScrapGainCost_PermanentBonusDoesNotRaiseRunPrices()
+        {
+            var s = BunkerState.NewGame(1);
+            s.PermanentScrapLevel = 5;
+            Assert.AreEqual(new BigNumber(8), Upgrades.Cost(in s, UpgradeKind.ScrapGain));
+            s.ScrapLevel = 10;
+            Assert.AreEqual(new BigNumber(288), Upgrades.Cost(in s, UpgradeKind.ScrapGain));
         }
 
         [Test]
@@ -865,6 +1003,7 @@ namespace ZBD.Sim.Tests
         public void UpgradeCrit_IsCappedAtMaxChance()
         {
             var s = BunkerState.NewGame(1);
+            s.BunkerLevel = SimBalance.UnlockLevel(UpgradeKind.Crit);
             s.Scrap = new BigNumber(999d, 100);
 
             for (int i = 0; i < 50; i++) Upgrades.TryBuy(ref s, UpgradeKind.Crit);
@@ -887,6 +1026,7 @@ namespace ZBD.Sim.Tests
         public void UpgradeCritDamage_IncreasesMultiplier()
         {
             var s = BunkerState.NewGame(1);
+            s.BunkerLevel = SimBalance.UnlockLevel(UpgradeKind.CritDamage);
             s.Scrap = 1000;
             int before = s.CritDamagePercent;
 
@@ -925,6 +1065,45 @@ namespace ZBD.Sim.Tests
                 * SimBalance.ZombieAttackDamage;
             Assert.AreEqual(expected, log.LastWallHitDamage);
             Assert.AreEqual(new BigNumber(1000) - expected, s.WallHp);
+        }
+
+        [Test]
+        public void MainTarget_StaysUntilShotEvenIfAnotherIsCloser()
+        {
+            var s = NewSession(1);
+            RebuildZombies(ref s, 2);
+            s.ZombieAgents[0].RadiusMilli = 4000;
+            s.ZombieAgents[1].RadiusMilli = 5000;
+            s.ZombieAgents[0].Hp = 10;
+            var r = TapOnlyRoutine();
+            s = RunTicks(s, r, 1);
+            int first = s.ZombieAgents[0].Id;
+            Assert.AreEqual(first, s.MainTargetId);
+            s.ZombieAgents[1].RadiusMilli = 3000;
+            s.Ammo = 0;
+            s.AttackCharge = SimBalance.AttackChargeThreshold;
+            s = RunTicks(s, r, 2);
+            Assert.AreEqual(first, s.MainTargetId);
+            s.Ammo = 1;
+            s = RunTicks(s, r, 1);
+            Assert.AreEqual(new BigNumber(9), s.ZombieAgents[0].Hp);
+            Assert.AreEqual(s.ZombieAgents[1].Id, s.MainTargetId);
+        }
+
+        [Test]
+        public void MainTarget_ReacquiresWhenMissingOrOutOfRange()
+        {
+            var s = NewSession(1);
+            RebuildZombies(ref s, 2);
+            s.MainTargetId = s.ZombieAgents[0].Id;
+            s.ZombieAgents[0].RadiusMilli = SimBalance.ZombieSpawnRadiusMaxMilli + 1000;
+            s.ZombieAgents[1].RadiusMilli = 4000;
+            s = RunTicks(s, TapOnlyRoutine(), 1);
+            Assert.AreEqual(s.ZombieAgents[1].Id, s.MainTargetId);
+            s.MainTargetId = int.MaxValue;
+            s = RunTicks(s, TapOnlyRoutine(), 1, SimMode.Offline);
+            Assert.AreEqual(s.ZombieAgents[1].Id, s.MainTargetId);
+            Assert.AreEqual(0, Simulator.ReturnToLobby(s).MainTargetId);
         }
 
         [Test]
@@ -1047,10 +1226,11 @@ namespace ZBD.Sim.Tests
         public void DeathToLobby_PaysOnce_AndPermanentPurchasesCarryOver(int wave, int reward)
         {
             var s = NewSession(3);
+            s.PermanentBunkerLevel = s.BunkerLevel = SimBalance.UnlockLevel(UpgradeKind.AmmoCap);
             s.Wave = wave;
             s.WallHp = 1;
             ReadyAllZombiesToAttack(ref s);
-            s = Simulator.Run(s, TapOnlyRoutine(), 1, NullSimLogger.Instance);
+            s = RunTicks(s, TapOnlyRoutine(), 1);
             Assert.IsTrue(s.Breached);
             s = Simulator.ReturnToLobby(s);
             s = Simulator.ReturnToLobby(s);
@@ -1064,6 +1244,26 @@ namespace ZBD.Sim.Tests
             Assert.AreEqual(1, s.PermanentAttackLevel);
             Assert.AreEqual(s.MaxAmmo, s.Ammo);
             Assert.AreEqual(s.MaxWallHp, s.WallHp);
+        }
+
+        [TestCase(1)]
+        [TestCase(21)]
+        public void RetireSession_SettlesClearedWavesOnce(int wave)
+        {
+            var s = NewSession(3);
+            s.Wave = wave;
+            s.AttackLevel = 4;
+            s.PermanentAttackLevel = 2;
+            s = Simulator.RetireSession(s, NullSimLogger.Instance);
+            s = Simulator.RetireSession(s, NullSimLogger.Instance);
+            s = Simulator.ReturnToLobby(s);
+            Assert.IsFalse(s.SessionActive);
+            Assert.IsFalse(s.Breached);
+            Assert.AreEqual(wave, s.LastRunWave);
+            Assert.AreEqual(Simulator.GoldRewardForClearedWaves(wave - 1), s.Gold);
+            Assert.AreEqual((wave - 1) / SimBalance.ClearedWavesPerRedCoin, s.RedCoins);
+            Assert.AreEqual(0, s.AttackLevel);
+            Assert.AreEqual(2, s.PermanentAttackLevel);
         }
 
         [Test]
@@ -1081,6 +1281,185 @@ namespace ZBD.Sim.Tests
             Assert.AreEqual(new BigNumber(321), s.Scrap);
             Assert.AreEqual(4, s.AttackLevel);
             Assert.AreEqual(s.MaxWallHp, s.WallHp);
+        }
+
+        [Test]
+        public void AllUpgrades_RespectLevelInShopAndMacro()
+        {
+            var found = new System.Collections.Generic.HashSet<UpgradeKind>();
+            foreach (SimCommandType command in Enum.GetValues(typeof(SimCommandType)))
+            {
+                if (!Simulator.TryUpgradeOf(command, out var kind)) continue;
+                Assert.IsTrue(found.Add(kind));
+                int level = SimBalance.UnlockLevel(kind);
+                Assert.That(level, Is.InRange(1, SimBalance.MaxBunkerLevel));
+                var s = NewSession(15);
+                s.Gold = s.Scrap = 10000;
+                var routine = new RoutineConfig { Slots = new[] { command } };
+                if (level > 1)
+                {
+                    s.BunkerLevel = level - 1;
+                    Assert.IsFalse(Upgrades.TryBuy(ref s, kind));
+                    Assert.IsFalse(Upgrades.TryBuyPermanentWithGold(ref s, kind));
+                    s.AutoCharge = SimBalance.AutoChargeThreshold - s.AutoRate;
+                    s = Simulator.Tick(s, routine, SimMode.Online, NullSimLogger.Instance);
+                    Assert.AreEqual(0, s.Rank(kind));
+                }
+                s = Simulator.ReturnToLobby(s);
+                s.PermanentBunkerLevel = s.BunkerLevel = level;
+                Assert.IsTrue(Upgrades.TryBuyPermanentWithGold(ref s, kind), kind.ToString());
+                s = Simulator.StartSession(s, NullSimLogger.Instance);
+                s.AutoCharge = SimBalance.AutoChargeThreshold - s.AutoRate;
+                s = Simulator.Tick(s, routine, SimMode.Online, NullSimLogger.Instance);
+                Assert.AreEqual(2, s.Rank(kind), kind.ToString());
+                s = Simulator.ReturnToLobby(Simulator.RetireSession(s, NullSimLogger.Instance));
+                Assert.AreEqual(1, s.Rank(kind));
+                Assert.AreEqual(level, s.BunkerLevel);
+            }
+            Assert.AreEqual(44, found.Count);
+        }
+
+        [Test]
+        public void BunkerXp_KillsWavesCapAndRetirement()
+        {
+            var s = NewSession(7);
+            s.AttackLevel = 100;
+            s.AttackCharge = SimBalance.AttackChargeThreshold;
+            s = RunTicks(s, TapOnlyRoutine(), 1);
+            Assert.AreEqual(SimBalance.KillXp, s.BunkerXp);
+            s.TickInPhase = SimBalance.WaveDurationTicks - 1;
+            s = RunTicks(s, TapOnlyRoutine(), 1);
+            Assert.AreEqual(2, s.BunkerLevel);
+            Assert.Greater(s.BunkerXp, 0);
+            s = Simulator.ReturnToLobby(Simulator.RetireSession(s, NullSimLogger.Instance));
+            Assert.AreEqual(0, s.BunkerXp);
+            Assert.AreEqual(1, s.BunkerLevel);
+            Upgrades.EarnXp(ref s, 1000000);
+            Assert.AreEqual(SimBalance.MaxBunkerLevel, s.BunkerLevel);
+            Assert.AreEqual(0, s.BunkerXp);
+        }
+
+        [Test]
+        public void FullArsenal_OnlineAndOfflineMatch()
+        {
+            var s = BunkerState.NewGame(7);
+            s.PermanentBunkerLevel = s.BunkerLevel = SimBalance.MaxBunkerLevel;
+            s.Gold = 10000;
+            foreach (UpgradeKind kind in Enum.GetValues(typeof(UpgradeKind)))
+                if (kind != UpgradeKind.Tick) Assert.IsTrue(Upgrades.TryBuyPermanentWithGold(ref s, kind));
+            var before = s;
+            s = Simulator.StartSession(s, NullSimLogger.Instance);
+            var routine = new RoutineConfig { Slots = new[] { SimCommandType.BuyIncome, SimCommandType.Tap } };
+            s.Scrap = 5000;
+            var offline = Simulator.Run(s, routine, 180, NullSimLogger.Instance);
+            var online = RunTicks(s, routine, 180 * SimBalance.TicksPerSecond);
+            Assert.AreEqual(online.Scrap, offline.Scrap);
+            Assert.AreEqual(online.WallHp, offline.WallHp);
+            Assert.AreEqual(online.Zombies, offline.Zombies);
+            Assert.AreEqual(online.RngState, offline.RngState);
+            Assert.AreEqual(1, before.Rank(UpgradeKind.Income));
+            Assert.AreEqual(1, s.Rank(UpgradeKind.Income));
+        }
+
+        [Test]
+        public void BaseGoldAndTemporaryXp_UnlockThenRelock()
+        {
+            var s = BunkerState.NewGame(9);
+            s.Gold = Upgrades.StartLevelCost(s);
+            s.RedCoins = 7;
+            Assert.IsFalse(Upgrades.BuyXp(ref s));
+            Assert.IsTrue(Upgrades.BuyStartLevel(ref s));
+            Assert.AreEqual(BigNumber.Zero, s.Gold);
+            Assert.AreEqual(7, s.RedCoins);
+            Assert.AreEqual(2, s.PermanentBunkerLevel);
+            Assert.IsFalse(Upgrades.BuyStartLevel(ref s));
+            s = Simulator.StartSession(s, NullSimLogger.Instance);
+            Assert.IsFalse(Upgrades.BuyXp(ref s));
+            s.Scrap = 1000;
+            Assert.IsFalse(Upgrades.TryBuy(ref s, UpgradeKind.Crit));
+            var routine = new RoutineConfig {Slots = new[] {SimCommandType.BuyXp}};
+            s.AutoCharge = SimBalance.AutoChargeThreshold - s.AutoRate;
+            s = Simulator.Tick(s, routine, SimMode.Online, NullSimLogger.Instance);
+            Assert.AreEqual(SimBalance.XpBundle, s.BunkerXp);
+            Assert.AreEqual(new BigNumber(1000 - SimBalance.XpScrapPrice), s.Scrap);
+            while (s.BunkerLevel < 3) Assert.IsTrue(Upgrades.BuyXp(ref s));
+            Assert.IsTrue(Upgrades.TryBuy(ref s, UpgradeKind.Crit));
+            s = Simulator.ReturnToLobby(Simulator.RetireSession(s, NullSimLogger.Instance));
+            Assert.AreEqual(2, s.BunkerLevel);
+            Assert.AreEqual(0, s.BunkerXp);
+            Assert.AreEqual(0, s.CritLevel);
+            Assert.IsFalse(Upgrades.IsUnlocked(s, UpgradeKind.Crit));
+            Assert.IsTrue(Upgrades.IsUnlocked(s, UpgradeKind.Armor));
+        }
+
+        [Test]
+        public void EveryBunkerLevelUnlocksSomething()
+        {
+            for (int level = 1; level <= SimBalance.MaxBunkerLevel; level++)
+            {
+                bool available = false;
+                foreach (UpgradeKind kind in Enum.GetValues(typeof(UpgradeKind)))
+                    available |= SimBalance.UnlockLevel(kind) == level;
+                Assert.IsTrue(available, level.ToString());
+            }
+        }
+
+        [Test]
+        public void SavedSlot_SkipsLockedAndRunsAfterXpPurchase()
+        {
+            var s = NewSession(1);
+            s.Scrap = 1000;
+            var r = new RoutineConfig { Slots = new[] { SimCommandType.BuyArmor } };
+            s.AutoCharge = SimBalance.AutoChargeThreshold - s.AutoRate;
+            s = Simulator.Tick(s, r, SimMode.Online, NullSimLogger.Instance);
+            Assert.AreEqual(0, s.ArmorLevel);
+            Assert.IsTrue(Upgrades.BuyXp(ref s));
+            Assert.IsTrue(Upgrades.BuyXp(ref s));
+            s.AutoCharge = SimBalance.AutoChargeThreshold - s.AutoRate;
+            s = Simulator.Tick(s, r, SimMode.Online, NullSimLogger.Instance);
+            Assert.AreEqual(1, s.ArmorLevel);
+            s = Simulator.StartSession(Simulator.ReturnToLobby(
+                Simulator.RetireSession(s, NullSimLogger.Instance)), NullSimLogger.Instance);
+            s.Scrap = 1000;
+            s.AutoCharge = SimBalance.AutoChargeThreshold - s.AutoRate;
+            s = Simulator.Tick(s, r, SimMode.Online, NullSimLogger.Instance);
+            Assert.AreEqual(0, s.ArmorLevel);
+            Assert.AreEqual(SimCommandType.BuyArmor, r.Slots[0]);
+        }
+
+        [Test]
+        public void SupportKills_AwardXpAndDoNotSpendAmmo()
+        {
+            var s = NewSession(3);
+            s.BunkerLevel = SimBalance.UnlockLevel(UpgradeKind.Grenade);
+            s.Scrap = 1000;
+            Assert.IsTrue(Upgrades.TryBuy(ref s, UpgradeKind.Grenade));
+            s.AttackLevel = 1000;
+            s.Ammo = 0;
+            s.SessionTicks = SimBalance.Support[0].period - 1;
+            for (int i = 1; i < s.Zombies; i++)
+            {
+                s.ZombieAgents[i].RadiusMilli = s.ZombieAgents[0].RadiusMilli;
+                s.ZombieAgents[i].AngleMilliDegrees = s.ZombieAgents[0].AngleMilliDegrees;
+            }
+            int count = s.Zombies;
+            s = Simulator.Tick(s, TapOnlyRoutine(), SimMode.Online, NullSimLogger.Instance);
+            Assert.AreEqual(count * SimBalance.KillXp, s.BunkerXp);
+            Assert.AreEqual(0, s.Zombies);
+            Assert.AreEqual(0, s.Ammo);
+        }
+
+        [Test]
+        public void MaxBunker_RejectsBothCurrencies()
+        {
+            var s = BunkerState.NewGame(1);
+            s.PermanentBunkerLevel = s.BunkerLevel = SimBalance.MaxBunkerLevel;
+            s.Gold = new BigNumber(1, 20);
+            Assert.IsFalse(Upgrades.BuyStartLevel(ref s));
+            s = Simulator.StartSession(s, NullSimLogger.Instance);
+            s.Scrap = 1000;
+            Assert.IsFalse(Upgrades.BuyXp(ref s));
+            Assert.AreEqual(new BigNumber(1000), s.Scrap);
         }
     }
 }

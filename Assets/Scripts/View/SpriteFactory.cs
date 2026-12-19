@@ -48,6 +48,26 @@ namespace ZBD.View
             }
         }
 
+        // 레벨 상승 효과에만 쓰는 투명한 테두리와 네 갈래 별.
+        public static Sprite UpgradeEffect(bool ring)
+        {
+            int size = ring ? 192 : 64;
+            var tex = NewTexture(size, size);
+            tex.filterMode = FilterMode.Bilinear;
+            for (int y = 0; y < size; y++)
+                for (int x = 0; x < size; x++)
+                {
+                    float u = Mathf.Abs((2f * x + 1) / size - 1);
+                    float v = Mathf.Abs((2f * y + 1) / size - 1);
+                    float edge = ring
+                        ? (.023f - Mathf.Abs(Mathf.Sqrt(u * u + v * v) - .95f)) * size
+                        : (1 - Mathf.Sqrt(u) - Mathf.Sqrt(v)) * size;
+                    tex.SetPixel(x, y, new Color(1, 1, 1, Mathf.Clamp01(edge)));
+                }
+            tex.Apply(false, true);
+            return Sprite.Create(tex, new UnityEngine.Rect(0, 0, size, size), Vector2.one * .5f, size, 0, SpriteMeshType.FullRect);
+        }
+
         static Texture2D NewTexture(int w, int h)
         {
             var tex = new Texture2D(w, h, TextureFormat.RGBA32, false)

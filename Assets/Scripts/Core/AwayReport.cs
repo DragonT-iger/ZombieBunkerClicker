@@ -1,53 +1,102 @@
-using System.Collections.Generic;
+using System;
 using ZBD.Sim;
 
 namespace ZBD.Core
 {
-    /// <summary>오프라인 catch-up 동안 이벤트를 모아 "부재중 리포트" 문자열로 요약.</summary>
-    public sealed class AwayReport : ISimLogger
+    /// <summary>완료된 시뮬레이션에서 화면 재생에 필요한 숫자만 보관한다.</summary>
+    public sealed class AwayReport : IOfflineObserver
     {
-        int _wavesCleared;
-        bool _sessionEnded;
-        int _endedWave;
-        int _macroExecutions;
-        int _macroFailures;
-        BigNumber _goldEarned;
-        int _redCoinsEarned;
+        public struct Frame
+        {
+            public int Restarts, BestWave, Tick, Wave, Level, Kills, Executions, Failures, Purchases;
+            public float Health;
+            public UpgradeKind LastPurchase;
+            public int PurchaseTick, WaveTick, LevelTick;
+        }
+
+        // 첫 구간에서 방벽이 무너져도 촘촘하게 기록하고 장시간 생존하면 표본 간격을 늘린다.
+        const int Intervals = 512;
+        readonly Frame[] _frames = new Frame[Intervals + 1];
+        int _stride = 1, _count;
+        Frame _current;
+        public long Seconds { get; }
+        public int LimitSeconds { get; }
+        public double RewardRate { get; }
+        public bool FastForward { get; }
+        public BigNumber Gold { get; private set; }
+        public int RedCoins { get; private set; }
+        public int Ticks => _current.Tick;
+        public Frame Start => _frames[0];
+
+        public AwayReport(in BunkerState initial, long seconds, bool fastForward)
+        {
+            Seconds = seconds;
+            LimitSeconds = initial.OfflineSeconds;
+            RewardRate = initial.OfflineRewardTenths / 10d;
+            FastForward = fastForward;
+            _current.Level = initial.BunkerLevel;
+            _current.BestWave = _current.Wave = initial.Wave;
+            Capture(in initial);
+        }
 
         public void Log(in SimEvent e)
         {
             switch (e.Type)
             {
-                case SimEventType.WaveCleared: _wavesCleared++; break;
-                case SimEventType.SessionEnded:
-                    _sessionEnded = true;
-                    _endedWave = e.Value;
+                case SimEventType.ZombieKilled: _current.Kills++; break;
+                case SimEventType.MacroExecuted: _current.Executions++; break;
+                case SimEventType.MacroFailed: _current.Failures++; break;
+                case SimEventType.UpgradeBought:
+                    _current.Purchases++;
+                    _current.LastPurchase = e.Source;
+                    _current.PurchaseTick = _current.Tick + 1;
                     break;
-                case SimEventType.MacroExecuted: _macroExecutions++; break;
-                case SimEventType.MacroFailed: _macroFailures++; break;
-                case SimEventType.GoldEarned: _goldEarned += e.Amount; break;
-                case SimEventType.RedCoinsEarned: _redCoinsEarned += e.Value; break;
+                case SimEventType.SessionEnded:
+                    _current.Restarts++;
+                    _current.PurchaseTick = _current.LevelTick = 0;
+                    _current.WaveTick = _current.Tick + 1;
+                    break;
+                case SimEventType.GoldEarned: Gold += e.Amount; break;
+                case SimEventType.RedCoinsEarned: RedCoins += e.Value; break;
             }
         }
 
-        public IReadOnlyList<string> BuildLines(long elapsedSeconds)
+        public void AfterTick(in BunkerState state)
         {
-            var lines = new List<string>
+            _current.Tick++;
+            if (state.Wave != _current.Wave) _current.WaveTick = _current.Tick;
+            _current.Wave = state.Wave;
+            _current.BestWave = Math.Max(_current.BestWave, state.Wave);
+            if (state.BunkerLevel != _current.Level)
             {
-                $"진행 시간: {elapsedSeconds / 3600}시간 {elapsedSeconds % 3600 / 60}분 {elapsedSeconds % 60}초",
-                _macroFailures > 0
-                    ? $"자동 실행: {_macroExecutions}회 (고철 부족 실패 {_macroFailures}회)"
-                    : $"자동 실행: {_macroExecutions}회"
-            };
-            if (_wavesCleared > 0) lines.Add($"웨이브 {_wavesCleared}개 돌파");
-            if (_sessionEnded) lines.Add($"웨이브 {_endedWave}에서 벽 붕괴 — 세션 종료");
-            if (_goldEarned > 0)
-            {
-                lines.Add(_redCoinsEarned > 0
-                    ? $"골드 +{NumberFormat.Compact(_goldEarned)} · 레드코인 +{_redCoinsEarned} 획득 (강화 초기화됨)"
-                    : $"골드 +{NumberFormat.Compact(_goldEarned)} 획득 (강화 초기화됨)");
+                _current.Level = state.BunkerLevel;
+                _current.LevelTick = _current.Tick;
             }
-            return lines;
+            if (_current.Tick % _stride == 0) Capture(in state);
+        }
+
+        void Capture(in BunkerState state)
+        {
+            _current.Health = (float)BigNumber.Ratio(state.WallHp, state.MaxWallHp);
+            if (_count == _frames.Length)
+            {
+                for (int i = 0; i <= Intervals / 2; i++) _frames[i] = _frames[i * 2];
+                _count = Intervals / 2 + 1;
+                _stride *= 2;
+                if (_current.Tick % _stride != 0) return;
+            }
+            _frames[_count++] = _current;
+        }
+
+        public void Finish(in BunkerState state)
+        {
+            _current.Health = (float)BigNumber.Ratio(state.WallHp, state.MaxWallHp);
+        }
+
+        public Frame At(int tick)
+        {
+            if (tick >= Ticks) return _current;
+            return _frames[Math.Max(0, tick) / _stride];
         }
     }
 }

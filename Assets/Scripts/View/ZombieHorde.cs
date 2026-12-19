@@ -62,7 +62,10 @@ namespace ZBD.View
         readonly Stack<ZombieVisual> _pool = new Stack<ZombieVisual>();
         Motion _walker, _brute;
 
-        SpriteRenderer _beam;   // 자동 공격 빔 (재사용)
+        SpriteRenderer _beam, _bullet;
+        Vector2 _from, _to;
+        float _flight;
+        const float FlightSeconds = 0.14f;
         float _beamTimer;
         const float BeamSeconds = 0.18f;
 
@@ -82,6 +85,12 @@ namespace ZBD.View
             horde._beam.sprite = SpriteFactory.Rect(2, 2, new Color(1f, 0.9f, 0.5f), 0f, 99);
             horde._beam.sortingOrder = 25;
             beamGo.SetActive(false);
+            horde._bullet = new GameObject("Bullet").AddComponent<SpriteRenderer>();
+            horde._bullet.transform.SetParent(go.transform, false);
+            horde._bullet.sprite = SpriteFactory.Disc;
+            horde._bullet.color = new Color32(255, 233, 130, 255);
+            horde._bullet.sortingOrder = 27;
+            horde._bullet.enabled = false;
 
             horde._damagePopups = new DamagePopups(go.transform, new Color(1f, 0.9f, 0.45f));
             horde._wallHitPopups = new DamagePopups(go.transform, new Color(1f, 0.35f, 0.3f));
@@ -89,13 +98,39 @@ namespace ZBD.View
             return horde;
         }
 
-        /// <summary>벙커 발사 이벤트를 해당 좀비 ID의 빔과 피해 숫자로 표시한다.</summary>
-        public void ShowBunkerHit(int zombieId, BigNumber damage)
+        /// <summary>피격 대상에 따라 주포 탄환, 지원 무기 빔과 피해 숫자를 표시한다.</summary>
+        public void ShowBunkerHit(int zombieId, BigNumber damage, UpgradeKind source, BunkerView bunker)
         {
             if (damage <= 0 || !_byId.TryGetValue(zombieId, out ZombieVisual zombie)) return;
 
-            Vector2 center = BunkerView.Muzzle;
             Vector2 to = zombie.Transform.position;
+            if (source == UpgradeKind.Attack) bunker.QueueShot(to);
+            else if (source != UpgradeKind.Pierce && source != UpgradeKind.Blast && source != UpgradeKind.Bounce)
+                ShowBeam(source, bunker.SupportOrigin(source), to);
+
+            float jx = (Random.value - 0.5f) * 0.7f;
+            float jy = Random.value * 0.35f;
+            _damagePopups.Show(new Vector3(to.x + jx, to.y + 0.4f + jy, -0.7f),
+                NumberFormat.Compact(damage));
+        }
+
+        public void ShowBullet(Vector2 center, Vector2 to)
+        {
+            _from = center;
+            _to = to;
+            _flight = FlightSeconds;
+            _bullet.transform.position = center;
+            _bullet.transform.right = to - center;
+            _bullet.transform.localScale = new Vector3(.19f, .068f, 1);
+            _bullet.enabled = true;
+        }
+
+        void ShowBeam(UpgradeKind source, Vector2 center, Vector2 to)
+        {
+            if (source == UpgradeKind.Airstrike || source == UpgradeKind.Missile)
+                center = to + Vector2.up * 4f;
+            if (source == UpgradeKind.Mine || source == UpgradeKind.Gas || source == UpgradeKind.Thorns)
+                center = to + Vector2.up * 0.35f;
             Vector2 mid = (center + to) * 0.5f;
             float dist = Vector2.Distance(center, to);
             float angle = Mathf.Atan2(to.y - center.y, to.x - center.x) * Mathf.Rad2Deg;
@@ -104,16 +139,17 @@ namespace ZBD.View
             t.position = new Vector3(mid.x, mid.y, -0.6f);
             t.rotation = Quaternion.Euler(0f, 0f, angle);
             t.localScale = new Vector3(dist / 0.2f, 0.4f, 1f); // 스프라이트 0.2 world 기준
-            var color = _beam.color;
-            color.a = 1f;
+            var color = source switch
+            {
+                UpgradeKind.Gas => Color.green,
+                UpgradeKind.Drone or UpgradeKind.Fence => Color.cyan,
+                UpgradeKind.Flame or UpgradeKind.Grenade or UpgradeKind.Mine => new Color(1, 0.36f, 0.12f),
+                UpgradeKind.Sniper or UpgradeKind.Missile or UpgradeKind.Airstrike => Color.red,
+                _ => Color.white
+            };
             _beam.color = color;
             _beam.gameObject.SetActive(true);
             _beamTimer = BeamSeconds;
-
-            float jx = (Random.value - 0.5f) * 0.7f;
-            float jy = Random.value * 0.35f;
-            _damagePopups.Show(new Vector3(to.x + jx, to.y + 0.4f + jy, -0.7f),
-                NumberFormat.Compact(damage));
         }
 
         /// <summary>개별 좀비의 실제 타격 순간에 제자리 내리치기와 해당 피해 숫자를 표시한다.</summary>
@@ -194,6 +230,12 @@ namespace ZBD.View
             _damagePopups.Animate(dt);
             _wallHitPopups.Animate(dt);
 
+            if (_flight > 0f)
+            {
+                _flight = Mathf.Max(0, _flight - dt);
+                _bullet.transform.position = Vector2.Lerp(_from, _to, 1 - _flight / FlightSeconds);
+                _bullet.enabled = _flight > 0f;
+            }
             if (_beamTimer > 0f)
             {
                 _beamTimer -= dt;

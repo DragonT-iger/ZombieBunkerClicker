@@ -34,6 +34,7 @@ namespace ZBD.Core
             public readonly System.Collections.Generic.List<SimEvent> WallHits
                 = new System.Collections.Generic.List<SimEvent>();
             public int AmmoDelivered;
+            public bool MacroExecuted;
             public int FailedSlot = -1;
             public void Log(in SimEvent e)
             {
@@ -42,6 +43,7 @@ namespace ZBD.Core
                     case SimEventType.BunkerFired: BunkerHits.Add(e); break;
                     case SimEventType.WallDamaged: WallHits.Add(e); break;
                     case SimEventType.AmmoDelivered: AmmoDelivered += e.Value; break;
+                    case SimEventType.MacroExecuted: MacroExecuted = true; break;
                     case SimEventType.MacroFailed: FailedSlot = e.Value; break;
                 }
             }
@@ -50,6 +52,7 @@ namespace ZBD.Core
                 BunkerHits.Clear();
                 WallHits.Clear();
                 AmmoDelivered = 0;
+                MacroExecuted = false;
                 FailedSlot = -1;
             }
         }
@@ -66,7 +69,7 @@ namespace ZBD.Core
 
         void Awake()
         {
-            var awayLines = LoadOrStartNewGame();
+            var report = LoadOrStartNewGame();
 
             var cam = Camera.main;
             if (cam != null)
@@ -81,6 +84,7 @@ namespace ZBD.Core
 
             _bunkerView = BunkerView.Create();
             _horde = ZombieHorde.Create();
+            _bunkerView.MainShot += _horde.ShowBullet;
             _sound = SoundManager.Create();
 
             _hud = GameHud.Create(new HudCallbacks
@@ -94,7 +98,17 @@ namespace ZBD.Core
                 },
                 OnSetSlot = (i, block) =>
                 {
-                    _routines.Slots[i] = block;
+                    if (block == SimCommandType.Tap || block == SimCommandType.BuyXp || (Simulator.TryUpgradeOf(block, out var kind)
+                        && Upgrades.IsUnlocked(in _state, kind))) _routines.Slots[i] = block;
+                },
+                OnSelectPreset = index =>
+                {
+                    if (!_routines.SelectPreset(index)) return;
+                    _state.SlotCursor = 0;
+                    _hud.RebuildSlots();
+                    _hud.RefreshSlots();
+                    _hud.Refresh(in _state);
+                    SaveSystem.Save(in _state, _routines);
                 },
                 OnResizeSlots = delta =>
                 {
@@ -102,6 +116,7 @@ namespace ZBD.Core
                     if (next < 1 || next > _state.SlotCapacity) return;
                     _routines.Resize(next);
                     _hud.RebuildSlots();
+                    _hud.RefreshSlots();
                     _hud.Refresh(in _state);
                 },
                 OnToggleSpeed = () =>
@@ -119,8 +134,36 @@ namespace ZBD.Core
                     SaveSystem.Save(in _state, _routines);
                     _hud.Refresh(in _state);
                 },
+                OnBuyXp = () =>
+                {
+                    if (!Upgrades.BuyXp(ref _state)) return;
+                    _sound.PlayBuy();
+                    _hud.Refresh(in _state);
+                },
+                OnBuyStartLevel = () =>
+                {
+                    if (!Upgrades.BuyStartLevel(ref _state)) return;
+                    _sound.PlayBuy();
+                    SaveSystem.Save(in _state, _routines);
+                    _hud.Refresh(in _state);
+                    _hud.ShowAssembly(_state.PermanentBunkerLevel);
+                },
+                OnClaimPass = index =>
+                {
+                    if (!_state.TryClaimPass(index)) return;
+                    SaveSystem.Save(in _state, _routines);
+                    _sound.PlayBuy();
+                    _hud.Refresh(in _state);
+                },
                 OnBuyPermanentUpgrade = BuyPermanentUpgrade,
                 OnBuyAutoExecutionSpeed = BuyAutoExecutionSpeed,
+                OnBuyOffline = BuyOffline,
+                OnReturnToLobby = () =>
+                {
+                    if (!_state.SessionActive) return;
+                    _state = Simulator.RetireSession(_state, _events);
+                    ReturnToLobby();
+                },
                 OnSimulateHour = SimulateAutomationHour,
                 OnCheatScrap = AddCheatScrap,
                 OnCheatRedCoins = AddCheatRedCoins,
@@ -130,10 +173,10 @@ namespace ZBD.Core
             _hud.RefreshSlots();
             _hud.Refresh(in _state);
 
-            if (awayLines != null) _hud.ShowAwayReport(awayLines);
+            if (report != null) _hud.ShowAwayReport(report);
         }
 
-        System.Collections.Generic.IReadOnlyList<string> LoadOrStartNewGame()
+        AwayReport LoadOrStartNewGame()
         {
             SaveData save = SaveSystem.Load();
             if (save == null)
@@ -152,23 +195,28 @@ namespace ZBD.Core
             }
 
             long elapsed = DateTimeOffset.UtcNow.ToUnixTimeSeconds() - save.SavedUnixTime;
-            if (elapsed <= 0 || !_state.SessionActive) return null;
-
-            var report = new AwayReport();
-            _state = Simulator.Run(_state, _routines, elapsed, report);
-            if (_state.Breached)
-            {
-                ReturnToLobby();
-                return null;
-            }
-            return report.BuildLines(Math.Min(elapsed, SimBalance.OfflineCapSeconds));
+            return SimulateAway(elapsed, false);
         }
 
-        void TapCollect()
+        AwayReport SimulateAway(long seconds, bool fastForward)
+        {
+            if (seconds <= 0 || !_state.SessionActive || _state.Breached) return null;
+            var report = new AwayReport(in _state, seconds, fastForward);
+            _state = Simulator.Run(_state, _routines, seconds, report);
+            report.Finish(in _state);
+            _accumulator = _prevTickFrac = 0f;
+            _events.Reset();
+            SaveSystem.Save(in _state, _routines);
+            _hud?.Refresh(in _state);
+            return report;
+        }
+
+        void TapCollect(Vector2 point)
         {
             if (!_state.SessionActive) return;
-            _state.Scrap += _state.TapGain;
+            var gain = Simulator.Collect(ref _state);
             _hud.Refresh(in _state);
+            _hud.ShowCollection(point, gain, gain > _state.TapGain);
         }
 
         void ReturnToLobby()
@@ -182,27 +230,16 @@ namespace ZBD.Core
 
         void SimulateAutomationHour()
         {
-            if (!_state.SessionActive || _state.Breached) return;
+            var report = SimulateAway(SimBalance.AutomationShopSimulationSeconds, true);
+            if (report != null) _hud.ShowAwayReport(report);
+        }
 
-            long beforeTicks = _state.TotalTicks;
-            var report = new AwayReport();
-            _state = Simulator.Run(_state, _routines,
-                SimBalance.AutomationShopSimulationSeconds, report);
-            long processedTicks = _state.TotalTicks - beforeTicks;
-            long processedSeconds =
-                (processedTicks + SimBalance.TicksPerSecond - 1) / SimBalance.TicksPerSecond;
-
-            _accumulator = 0f;
-            _events.Reset();
-            if (_state.Breached)
-            {
-                _sound.PlayBreach();
-                ReturnToLobby();
-                return;
-            }
+        void BuyOffline(OfflineUpgrade kind)
+        {
+            if (!Upgrades.TryBuyOffline(ref _state, kind)) return;
+            _sound.PlayBuy();
             SaveSystem.Save(in _state, _routines);
             _hud.Refresh(in _state);
-            _hud.ShowAwayReport(report.BuildLines(processedSeconds));
         }
 
         void BuyAutoExecutionSpeed()
@@ -241,7 +278,7 @@ namespace ZBD.Core
         {
             SaveSystem.Delete();
             _state = BunkerState.NewGame((uint)Environment.TickCount);
-            _routines.Slots = RoutineConfig.Default().Slots;
+            _routines.ResetPresets();
             _accumulator = 0f;
             _events.Reset();
             SaveSystem.Save(in _state, _routines);
@@ -251,6 +288,7 @@ namespace ZBD.Core
 
         void Update()
         {
+            if (_pauseTime.HasValue || _hud.ShowingReport) return;
             var keyboard = UnityEngine.InputSystem.Keyboard.current;
             if (keyboard != null &&
                 keyboard[UnityEngine.InputSystem.Key.Insert].wasPressedThisFrame)
@@ -258,7 +296,7 @@ namespace ZBD.Core
 
 #if UNITY_EDITOR
             // 에디터 전용: 탭 대신 Space 키로도 수동 수집
-            if (keyboard != null && keyboard.spaceKey.wasPressedThisFrame) TapCollect();
+            if (keyboard != null && keyboard.spaceKey.wasPressedThisFrame) TapCollect(Vector2.zero);
 #endif
             // 실시간(deltaTime)은 틱 누적기에만 들어가고, 뷰를 포함한 모든 진행은
             // 처리한 틱 수 × 틱 길이로만 흐른다 — 시뮬과 뷰가 다른 시계를 쓰지 않는다.
@@ -283,6 +321,7 @@ namespace ZBD.Core
             }
             else if (ticked)
             {
+                if (_events.MacroExecuted) _hud.OnMacroExecuted();
                 _hud.Refresh(in _state);
                 if (_events.FailedSlot >= 0) _hud.ShowSlotFailure(_events.FailedSlot);
                 if (_events.BunkerHits.Count > 0)
@@ -290,7 +329,7 @@ namespace ZBD.Core
                     for (int i = 0; i < _events.BunkerHits.Count; i++)
                     {
                         SimEvent hit = _events.BunkerHits[i];
-                        _horde.ShowBunkerHit(hit.Value, hit.Amount);
+                        _horde.ShowBunkerHit(hit.Value, hit.Amount, hit.Source, _bunkerView);
                     }
                     _sound.PlayFire();
                 }
@@ -320,18 +359,32 @@ namespace ZBD.Core
             _dayNight.UpdateBlend(Simulator.ThemeBlend(in _state, tickFrac));
 
             Color ambient = _dayNight.Ambient;
-            _bunkerView.UpdateVisuals(in _state, ambient, _dayNight.CurrentBlend, viewDt);
+            _bunkerView.UpdateVisuals(in _state, ambient, _dayNight.CurrentBlend, viewDt, Time.unscaledDeltaTime);
             _horde.Sync(in _state);
             _horde.Animate(viewDt, ambient);
         }
 
+        DateTimeOffset? _pauseTime;
+
         void OnApplicationPause(bool paused)
         {
-            if (paused) SaveSystem.Save(in _state, _routines);
+            if (paused)
+            {
+                if (_pauseTime.HasValue) return;
+                _pauseTime = DateTimeOffset.UtcNow;
+                SaveSystem.Save(in _state, _routines);
+                return;
+            }
+            if (!_pauseTime.HasValue) return;
+            long seconds = (long)(DateTimeOffset.UtcNow - _pauseTime.Value).TotalSeconds;
+            _pauseTime = null;
+            var report = SimulateAway(seconds, false);
+            if (report != null) _hud.ShowAwayReport(report);
         }
 
         void OnApplicationQuit()
         {
+            if (_pauseTime.HasValue) return;
             SaveSystem.Save(in _state, _routines);
         }
     }

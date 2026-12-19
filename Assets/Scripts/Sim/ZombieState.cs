@@ -10,7 +10,7 @@ namespace ZBD.Sim
     public struct ZombieState
     {
         public int Id;
-        public BigNumber Hp;
+        public BigNumber Hp, SpawnHp;
         public int AngleMilliDegrees;
         public int RadiusMilli;
         public int StopRadiusMilli;

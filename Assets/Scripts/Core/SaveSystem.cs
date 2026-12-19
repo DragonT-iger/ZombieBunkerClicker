@@ -6,12 +6,20 @@ using ZBD.Sim;
 namespace ZBD.Core
 {
     [Serializable]
+    public sealed class SavedPreset
+    {
+        public int[] Commands;
+    }
+
+    [Serializable]
     public sealed class SaveData
     {
         public int Version;
         public BunkerState State;
         public long SavedUnixTime;
         public int[] Slots;
+        public int ActivePreset;
+        public SavedPreset[] Presets;
         public int[] DaySlots;   // legacy, Version 0
         public int[] NightSlots; // legacy, Version 0
     }
@@ -74,7 +82,7 @@ namespace ZBD.Core
     public static class SaveSystem
     {
         /// <summary>포맷이 호환 불가능하게 바뀔 때 올린다. 구버전 세이브는 Migrate가 끌어올린다.</summary>
-        const int SaveVersion = 9;
+        const int SaveVersion = 11;
 
         static string SavePath => Path.Combine(Application.persistentDataPath, "save.json");
 
@@ -96,6 +104,8 @@ namespace ZBD.Core
                     State = snapshot,
                     SavedUnixTime = DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
                     Slots = ToInts(routines.Slots),
+                    ActivePreset = routines.ActivePreset,
+                    Presets = EncodePresets(routines),
                 };
                 File.WriteAllText(SavePath, JsonUtility.ToJson(data));
             }
@@ -170,6 +180,18 @@ namespace ZBD.Core
             if (data.Version < 7) MigrateV6ToV7(data);
             if (data.Version < 8) MigrateV7ToV8(data);
             if (data.Version < 9) MigrateV8ToV9(data);
+            if (data.Version < 10)
+            {
+                // 이전 버전의 기본 강화와 저장된 매크로를 계속 사용할 수 있게 한다.
+                data.State.BunkerLevel = data.State.PermanentBunkerLevel = 4;
+                data.Version = 10;
+            }
+            if (data.Version < 11)
+            {
+                // V10의 누적 레벨은 이전 버전에서 이미 영구 획득한 성장이다.
+                data.State.PermanentBunkerLevel = Math.Max(1, data.State.BunkerLevel);
+                data.Version = 11;
+            }
         }
 
         static SaveData ConvertLegacy(LegacySaveDataV5 legacy)
@@ -223,6 +245,17 @@ namespace ZBD.Core
         /// <summary>현재 밸런스 기준 기본값을 보정한다. 기존 V4 세이브도 새 기본 슬롯 수를 받는다.</summary>
         static void Normalize(SaveData data)
         {
+            ref var state = ref data.State;
+            state.HighestWave = Math.Max(state.HighestWave, Math.Max(state.LastRunWave, state.Wave));
+            state.OfflineRewardLevel = Math.Clamp(state.OfflineRewardLevel, 0, SimBalance.OfflineMaxRewardLevel);
+            state.OfflineTimeLevel = Math.Clamp(state.OfflineTimeLevel, 0, SimBalance.OfflineMaxTimeLevel);
+            state.OfflineGoldTenths = Math.Clamp(state.OfflineGoldTenths, 0, 9);
+            state.OfflineRedTenths = Math.Clamp(state.OfflineRedTenths, 0, 9);
+            state.PermanentBunkerLevel = Math.Clamp(state.PermanentBunkerLevel, 1, SimBalance.MaxBunkerLevel);
+            state.BunkerLevel = state.SessionActive
+                ? Math.Clamp(state.BunkerLevel, state.PermanentBunkerLevel, SimBalance.MaxBunkerLevel)
+                : state.PermanentBunkerLevel;
+            if (!state.SessionActive) state.BunkerXp = 0;
             data.State.RedCoinAutoSpeedLevel = Math.Max(0,
                 Math.Min(SimBalance.MaxAutoLevel - SimBalance.BaseAutoLevel,
                     data.State.RedCoinAutoSpeedLevel));
@@ -337,9 +370,32 @@ namespace ZBD.Core
             data.Version = 9;
         }
 
+        static SavedPreset[] EncodePresets(RoutineConfig routines)
+        {
+            var result = new SavedPreset[RoutineConfig.PresetCount];
+            for (int i = 0; i < result.Length; i++)
+                result[i] = new SavedPreset { Commands = ToInts(routines.PresetAt(i)) };
+            return result;
+        }
+
         public static RoutineConfig ToRoutine(SaveData data)
         {
-            return new RoutineConfig { Slots = ToCommands(data.Slots) };
+            var routines = RoutineConfig.Default();
+            if (data.Presets != null)
+            {
+                int count = Math.Min(data.Presets.Length, RoutineConfig.PresetCount);
+                for (int i = 0; i < count; i++)
+                {
+                    int[] commands = data.Presets[i]?.Commands;
+                    if (commands == null || commands.Length == 0 || commands.Length > data.State.SlotCapacity) continue;
+                    routines.SelectPreset(i);
+                    routines.Slots = ToCommands(commands);
+                }
+            }
+            // 이전 저장 파일에는 활성 구성 하나만 있다.
+            routines.SelectPreset(data.ActivePreset >= 0 && data.ActivePreset < RoutineConfig.PresetCount ? data.ActivePreset : 0);
+            routines.Slots = ToCommands(data.Slots);
+            return routines;
         }
 
         static int[] ToInts(SimCommandType[] slots)

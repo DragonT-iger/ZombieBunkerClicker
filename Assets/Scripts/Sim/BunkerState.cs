@@ -14,6 +14,12 @@ namespace ZBD.Sim
     [Serializable]
     public struct BunkerState
     {
+        public int BunkerLevel, BunkerXp, PermanentBunkerLevel;
+        public int[] ExtraLevels, PermanentExtras;
+        public int Shots, RepairCooldown, MineCooldown, LastStandUses, RecycleCounter;
+        public BigNumber BarrierHp;
+        public int Rank(UpgradeKind kind) => Upgrades.TotalLevelOf(in this, kind);
+
         /// <summary>V4 이하 세이브 마이그레이션용 레거시 날짜 값.</summary>
         public int Day;
 
@@ -37,6 +43,25 @@ namespace ZBD.Sim
         public int Wave;
         public int WaveSize;
         public int LastRunWave;
+        public int HighestWave;
+        public int ClaimedPassMask;
+
+        public bool PassClaimed(int index) => (ClaimedPassMask & (1 << index)) != 0;
+
+        public bool TryClaimPass(int index)
+        {
+            if (SessionActive || index < 0 || index >= SimBalance.PassCount ||
+                HighestWave < (index + 1) * SimBalance.PassStep || PassClaimed(index)) return false;
+            var (red, amount) = SimBalance.PassReward(index);
+            if (red)
+            {
+                if (RedCoins > int.MaxValue - amount) return false;
+                RedCoins += amount;
+            }
+            else Gold += amount;
+            ClaimedPassMask |= 1 << index;
+            return true;
+        }
         public int LastRunRedCoins;
 
         public BigNumber Scrap;
@@ -53,11 +78,15 @@ namespace ZBD.Sim
         /// <summary>메타 화폐. 벽 붕괴 시 완료 웨이브의 지수 보상으로 획득하며 사망해도 유지된다.</summary>
         public BigNumber Gold;
 
-        /// <summary>환생 전용 희귀 화폐. 일반 사망에서는 지급하지 않으며 기존 보유량은 유지된다.</summary>
+        /// <summary>전투 정산으로 얻는 영구 자동화 강화용 화폐.</summary>
         public int RedCoins;
 
         /// <summary>레드코인으로 구매한 영구 자동 실행 속도 레벨. 사망해도 유지된다.</summary>
         public int RedCoinAutoSpeedLevel;
+        public int OfflineRewardLevel, OfflineTimeLevel;
+        public int OfflineGoldTenths, OfflineRedTenths;
+        public int OfflineRewardTenths => SimBalance.OfflineBaseTenths + OfflineRewardLevel;
+        public int OfflineSeconds => SimBalance.OfflineBaseSeconds + OfflineTimeLevel * SimBalance.OfflineStepSeconds;
 
         /// <summary>직전 세션이 벽 붕괴로 종료되어 결과 화면을 표시해야 하는지 여부.</summary>
         public bool Breached;
@@ -67,6 +96,8 @@ namespace ZBD.Sim
 
         /// <summary>자동 공격 충전량. 틱마다 AttackRate씩 차고 임계값에 닿으면 발사.</summary>
         public int AttackCharge;
+        // 배열 순서는 사망으로 바뀔 수 있으므로 주포 표적은 개체 ID로 유지한다.
+        public int MainTargetId;
 
         /// <summary>매크로 실행 충전량. 틱마다 AutoRate만큼 차며 임계값에서 슬롯 하나를 실행한다.</summary>
         public int AutoCharge;
@@ -179,6 +210,7 @@ namespace ZBD.Sim
         {
             return new BunkerState
             {
+                BunkerLevel = 1, PermanentBunkerLevel = 1,
                 Day = 1,
                 Phase = SessionTheme.Day,
                 TickInPhase = 0,

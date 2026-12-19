@@ -3,6 +3,74 @@ namespace ZBD.Sim
     /// <summary>모든 밸런스 상수. 틱 = 0.1초 기준 (TicksPerSecond 참조). 간격류 상수는 전부 틱 단위.</summary>
     public static class SimBalance
     {
+        public static readonly (UpgradeKind kind, int period, double multiplier)[] Support =
+        {
+            (UpgradeKind.Grenade, 80, 1.5),
+            (UpgradeKind.Turret, 30, 0.8),
+            (UpgradeKind.Flame, 10, 0.4),
+            (UpgradeKind.Sniper, 60, 3.0),
+            (UpgradeKind.Gas, 20, 0.35),
+            (UpgradeKind.Missile, 100, 2.5),
+            (UpgradeKind.Drone, 15, 0.5),
+            (UpgradeKind.Airstrike, 200, 3.0)
+        };
+        public const int XpBundle = 10, XpScrapPrice = 20;
+        public const int StartLevelGoldBase = 5;
+        public const double StartLevelGoldGrowth = 1.6;
+        public const int MaxBunkerLevel = 35;
+        public const int KillXp = 2, BossXp = 15, WaveXp = 12;
+        public static int RequiredXp(int level) => 12 + (level - 1) * 12 + (level - 1) * (level - 1);
+        public const int ExtraMaxRank = 10;
+        public const double ExtraCostGrowth = 1.55;
+        public static int UnlockLevel(UpgradeKind kind) => kind switch
+        {
+            UpgradeKind.Attack => 1,
+            UpgradeKind.AttackSpeed => 1,
+            UpgradeKind.Crit => 3,
+            UpgradeKind.CritDamage => 4,
+            UpgradeKind.Pierce => 6,
+            UpgradeKind.DoubleShot => 8,
+            UpgradeKind.Knockback => 10,
+            UpgradeKind.Blast => 13,
+            UpgradeKind.Bounce => 16,
+            UpgradeKind.Execute => 21,
+            UpgradeKind.Burst => 27,
+            UpgradeKind.Rage => 33,
+            UpgradeKind.Wall => 1,
+            UpgradeKind.Armor => 2,
+            UpgradeKind.Regen => 4,
+            UpgradeKind.Thorns => 9,
+            UpgradeKind.Repair => 12,
+            UpgradeKind.Barrier => 14,
+            UpgradeKind.Fence => 17,
+            UpgradeKind.Dodge => 22,
+            UpgradeKind.Shock => 25,
+            UpgradeKind.LastStand => 31,
+            UpgradeKind.ScrapGain => 1,
+            UpgradeKind.AmmoGather => 1,
+            UpgradeKind.AmmoCap => 2,
+            UpgradeKind.Income => 3,
+            UpgradeKind.Loot => 5,
+            UpgradeKind.SupplyRate => 7,
+            UpgradeKind.Conserve => 15,
+            UpgradeKind.Lucky => 18,
+            UpgradeKind.Recycle => 24,
+            UpgradeKind.Supply => 28,
+            UpgradeKind.Discount => 30,
+            UpgradeKind.Interest => 32,
+            UpgradeKind.Grenade => 5,
+            UpgradeKind.Mine => 8,
+            UpgradeKind.Turret => 11,
+            UpgradeKind.Flame => 19,
+            UpgradeKind.Sniper => 20,
+            UpgradeKind.Freeze => 23,
+            UpgradeKind.Gas => 26,
+            UpgradeKind.Missile => 29,
+            UpgradeKind.Drone => 34,
+            UpgradeKind.Airstrike => 35,
+            _ => int.MaxValue
+        };
+
         /// <summary>1초당 틱 수. 오프라인 경과 초 → 틱 변환과 UI 초 표시에 사용.</summary>
         public const int TicksPerSecond = 10;
 
@@ -84,8 +152,9 @@ namespace ZBD.Sim
         public const int CritUpgradeBaseCost = 35;
         public const int CritDamageUpgradeBaseCost = 45;
         public const int AmmoUpgradeBaseCost = 25;
-        /// <summary>고철 수집 강화 1회를 구매하는 데 필요한 현재 수집량 기준 탭 횟수.</summary>
-        public const int ScrapUpgradeTapCount = 10;
+        // 영구 보너스가 없을 때 첫 구매 4탭, 이후 구매마다 2탭씩 증가.
+        public const int ScrapFirstPurchaseTaps = 4;
+        public const int ScrapExtraTapsPerPurchase = 2;
         public const int AmmoCapUpgradeBaseCost = 20;
         public const int ArmorUpgradeBaseCost = 30;
         public const int RegenUpgradeBaseCost = 35;
@@ -121,7 +190,24 @@ namespace ZBD.Sim
         public const int PermanentUpgradeGoldBaseCost = 1;
         public const double PermanentUpgradeGoldCostGrowth = 1.50;
 
-        // 오프라인 진행 상한
+        public const int PassStep = 5;
+        public const int PassCount = 20;
+        public static (bool red, int amount) PassReward(int index, bool premium = false)
+        {
+            int tier = index + 1;
+            bool red = tier % 4 == 0;
+            int amount = red ? tier / 4 : tier * 5;
+            return (red, premium ? amount * 3 : amount);
+        }
+
+        // 잠수 보상은 0.1배 단위로 계산해 잔액을 이월한다.
+        public const int OfflineBaseTenths = 2;
+        public const int OfflineMaxRewardLevel = 10 - OfflineBaseTenths;
+        public const int OfflineBaseSeconds = 4 * 60 * 60;
+        public const int OfflineStepSeconds = 30 * 60;
+        public const int OfflineFirstCost = 1;
+        public const int OfflineCostStep = 1;
+        public const int OfflineMaxTimeLevel = (OfflineCapSeconds - OfflineBaseSeconds) / OfflineStepSeconds;
         public const int OfflineCapSeconds = 24 * 60 * 60;
 
         /// <summary>레드코인 상점의 빠른 테스트 1회당 시뮬레이션 시간.</summary>

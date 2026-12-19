@@ -6,6 +6,70 @@ using UnityEngine.UI;
 
 namespace ZBD.View.UI
 {
+    public sealed class CollectTap : MonoBehaviour, IPointerClickHandler
+    {
+        public Action<Vector2> OnCollect;
+
+        public void OnPointerClick(PointerEventData e)
+        {
+            if (e.button != PointerEventData.InputButton.Left) return;
+            if (RectTransformUtility.ScreenPointToLocalPointInRectangle(
+                (RectTransform)transform, e.position, e.pressEventCamera, out var point))
+                OnCollect?.Invoke(point);
+        }
+    }
+
+    // 전투에서는 카드 전체가 입력을 받지만 가격 버튼만 눌린다.
+    public sealed class PricePress : MonoBehaviour, IPointerDownHandler, IPointerUpHandler, IPointerExitHandler
+    {
+        RectTransform _price;
+        Button _button;
+        int _pointer = -1;
+        Coroutine _release;
+
+        public void Initialize(RectTransform price)
+        {
+            _price = price;
+            _button = GetComponent<Button>();
+        }
+
+        public void OnPointerDown(PointerEventData e)
+        {
+            if (e.button != PointerEventData.InputButton.Left || !_button.IsInteractable()) return;
+            if (_release != null) StopCoroutine(_release);
+            _release = null;
+            _pointer = e.pointerId;
+            _price.localScale = Vector3.one * 0.94f;
+        }
+
+        public void OnPointerUp(PointerEventData e) => Release(e);
+        public void OnPointerExit(PointerEventData e) => Release(e);
+
+        void Release(PointerEventData e)
+        {
+            if (_pointer != e.pointerId || _release != null || _price.localScale == Vector3.one) return;
+            _release = StartCoroutine(Restore());
+        }
+
+        System.Collections.IEnumerator Restore()
+        {
+            for (float t = 0; t < 1; t += Time.unscaledDeltaTime / 0.09f)
+            {
+                _price.localScale = Vector3.one * (1f - 0.06f * (1f - t) * (1f - t));
+                yield return null;
+            }
+            _price.localScale = Vector3.one;
+            _release = null;
+        }
+
+        void OnDisable()
+        {
+            if (_release != null) StopCoroutine(_release);
+            _release = null;
+            if (_price != null) _price.localScale = Vector3.one;
+        }
+    }
+
     /// <summary>
     /// 짧게 누르면 1회, 길게 누르면 일정 간격으로 반복 실행하는 포인터 입력.
     /// 마우스와 터치는 모두 EventSystem의 PointerEventData를 통해 같은 경로를 사용한다.
@@ -116,12 +180,12 @@ namespace ZBD.View.UI
         }
 
         // 잉크 테두리, 따뜻한 크림색 글씨, 올리브색 선택 표시
-        public static readonly Color PanelDark = new Color32(52, 43, 44, 255);
-        public static readonly Color PanelMid = new Color32(87, 68, 60, 255);
-        public static readonly Color Accent = new Color32(255, 199, 99, 255);
-        public static readonly Color AccentDim = new Color32(92, 107, 58, 255);
+        public static readonly Color PanelDark = new Color32(30, 37, 44, 255);
+        public static readonly Color PanelMid = new Color32(65, 80, 88, 255);
+        public static readonly Color Accent = new Color32(255, 190, 62, 255);
+        public static readonly Color AccentDim = new Color32(83, 113, 72, 255);
         public static readonly Color TextMain = new Color32(255, 245, 219, 255);
-        public static readonly Color TextDim = new Color32(218, 198, 171, 255);
+        public static readonly Color TextDim = new Color32(195, 208, 206, 255);
         public static readonly Color HpGreen = new Color32(173, 205, 93, 255);
         public static readonly Color Danger = new Color32(255, 124, 99, 255);
         public static readonly Color WarningButton = new Color32(158, 57, 46, 255);
@@ -137,12 +201,14 @@ namespace ZBD.View.UI
             for (int y = 0; y < size; y++)
                 for (int x = 0; x < size; x++)
                 {
-                    float dx = Mathf.Max(0, Mathf.Abs(x - 31.5f) - 12);
-                    float dy = Mathf.Max(0, Mathf.Abs(y - 31.5f) - 12);
-                    float edge = 19.5f - Mathf.Sqrt(dx * dx + dy * dy);
-                    float value = y < 11 ? 0.70f : 1f;
-                    value = Mathf.Lerp(0.28f, value, Mathf.Clamp01(edge - 4));
-                    tex.SetPixel(x, y, new Color(value, value, value, Mathf.Clamp01(edge)));
+                    // 잘린 금속 모서리와 상단 반사광, 눌린 하단 테두리.
+                    float dx = Mathf.Min(x, size - 1 - x);
+                    float dy = Mathf.Min(y, size - 1 - y);
+                    float edge = Mathf.Min(Mathf.Min(dx, dy), (dx + dy - 10f) * 0.7071f);
+                    float shade = y < 10 ? 0.55f : y > 55 ? 1f : 0.93f;
+                    if (edge < 3f) shade = 0.18f;
+                    else if (edge < 5f) shade = y > 52 ? 1f : y < 11 ? 0.48f : 0.78f;
+                    tex.SetPixel(x, y, new Color(shade, shade, shade, Mathf.Clamp01(edge + 0.5f)));
                 }
             tex.Apply(false, true);
             _frame = Sprite.Create(tex, new Rect(0, 0, size, size), Vector2.one * 0.5f,
